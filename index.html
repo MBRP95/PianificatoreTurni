@@ -73,12 +73,12 @@ th{color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.0
 }
 /* Doppia fascia diagonale Fastweb: linea sottile + gap navy + banda larga */
 .login-brand::after{
-  content:"";position:absolute;left:-22%;right:-22%;bottom:-22px;height:136px;
+  content:"";position:absolute;left:-22%;right:-22%;bottom:-22px;height:148px;
   background:linear-gradient(
     to bottom,
-    var(--brand) 0 7px,
-    transparent 7px 52px,
-    var(--brand) 52px 100%
+    var(--brand) 0 8px,
+    transparent 8px 58px,
+    var(--brand) 58px 100%
   );
   transform:skewY(-9deg);transform-origin:center bottom;
   pointer-events:none;
@@ -107,10 +107,10 @@ th{color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.0
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:860px){
   .login-shell{grid-template-columns:1fr}
-  .login-brand{min-height:260px;padding:28px 24px 118px}
+  .login-brand{min-height:260px;padding:28px 24px 126px}
   .login-brand::after{
-    bottom:-16px;height:108px;
-    background:linear-gradient(to bottom,var(--brand) 0 5px,transparent 5px 42px,var(--brand) 42px 100%);
+    bottom:-16px;height:120px;
+    background:linear-gradient(to bottom,var(--brand) 0 7px,transparent 7px 50px,var(--brand) 50px 100%);
   }
   .login-brand-copy h1{font-size:1.45rem}
 }
