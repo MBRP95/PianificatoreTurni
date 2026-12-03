@@ -95,7 +95,8 @@ body.cloud-embed header .wrap{max-width:none}
   overflow:auto;-webkit-overflow-scrolling:touch;
   border:1px solid var(--line);border-radius:10px;background:#fff;
   touch-action:pan-x pan-y;
-  overscroll-behavior:contain;
+  /* auto: a fine corsa lo scroll passa alla pagina (non resta “intrappolato” nel riquadro) */
+  overscroll-behavior:auto;
   max-height:min(72vh,820px);
   box-sizing:border-box;
 }
@@ -3251,32 +3252,69 @@ function applyPinchZoom(pane, z, pivotClient){
   pane.scrollTop=Math.max(0, contentY*next-pivotY);
   return next;
 }
+function scrollPageBy(dy){
+  if(!dy) return;
+  const root=document.scrollingElement||document.documentElement;
+  const before=root.scrollTop;
+  root.scrollTop=before+dy;
+  const used=root.scrollTop-before;
+  const rest=dy-used;
+  if(!rest) return;
+  try{
+    if(window.parent && window.parent!==window){
+      window.parent.scrollBy(0, rest);
+    }
+  }catch(_){}
+}
 function bindPinchPane(pane){
   if(!pane || pane.dataset.pinchBound==="1") return;
   pane.dataset.pinchBound="1";
   const key=pane.dataset.pinchKey||"pane";
   applyPinchZoom(pane, pinchLevels[key]||1);
   let gesture=null;
+  let chainY=null;
   pane.addEventListener("touchstart", (e)=>{
     if(e.touches.length===2){
       gesture={
         dist:pinchDist(e.touches[0], e.touches[1])||1,
         zoom:pinchLevels[key]||1
       };
+      chainY=null;
+    }else if(e.touches.length===1){
+      chainY=e.touches[0].clientY;
     }
   }, {passive:true});
   pane.addEventListener("touchmove", (e)=>{
-    if(e.touches.length!==2 || !gesture) return;
-    e.preventDefault();
-    const dist=pinchDist(e.touches[0], e.touches[1]);
-    if(dist<=0) return;
-    const midX=(e.touches[0].clientX+e.touches[1].clientX)/2;
-    const midY=(e.touches[0].clientY+e.touches[1].clientY)/2;
-    applyPinchZoom(pane, gesture.zoom*(dist/gesture.dist), { x:midX, y:midY });
+    if(e.touches.length===2 && gesture){
+      e.preventDefault();
+      const dist=pinchDist(e.touches[0], e.touches[1]);
+      if(dist<=0) return;
+      const midX=(e.touches[0].clientX+e.touches[1].clientX)/2;
+      const midY=(e.touches[0].clientY+e.touches[1].clientY)/2;
+      applyPinchZoom(pane, gesture.zoom*(dist/gesture.dist), { x:midX, y:midY });
+      return;
+    }
+    // A fine corsa verticale del riquadro → continua a scrollare la pagina
+    if(e.touches.length!==1 || chainY==null || gesture) return;
+    const y=e.touches[0].clientY;
+    const dy=chainY-y; // >0 dito su = contenuto verso il basso
+    chainY=y;
+    const atTop=pane.scrollTop<=0;
+    const atBottom=pane.scrollTop+pane.clientHeight>=pane.scrollHeight-1;
+    if((atTop && dy<0) || (atBottom && dy>0)){
+      scrollPageBy(dy);
+    }
   }, {passive:false});
-  const end=()=>{ gesture=null; };
+  const end=()=>{ gesture=null; chainY=null; };
   pane.addEventListener("touchend", end, {passive:true});
   pane.addEventListener("touchcancel", end, {passive:true});
+  pane.addEventListener("wheel", (e)=>{
+    const atTop=pane.scrollTop<=0;
+    const atBottom=pane.scrollTop+pane.clientHeight>=pane.scrollHeight-1;
+    if((atTop && e.deltaY<0) || (atBottom && e.deltaY>0)){
+      scrollPageBy(e.deltaY);
+    }
+  }, {passive:true});
   let lastTap=0;
   pane.addEventListener("touchend", (e)=>{
     if(e.touches.length>0) return;
