@@ -89,14 +89,16 @@ body.cloud-embed header .wrap{max-width:none}
 .month-ferie h3{margin:0 0 6px;font-size:.92rem}
 /* Pinch zoom locale (iframe). Dopo lo zoom lo spacer espande lo scroll → pan 1 dito ok. */
 .pinch-pane{
+  display:block;width:100%;max-width:100%;
   overflow:auto;-webkit-overflow-scrolling:touch;
   border:1px solid var(--line);border-radius:10px;background:#fff;
   touch-action:pan-x pan-y;
   overscroll-behavior:contain;
   max-height:min(72vh,820px);
+  box-sizing:border-box;
 }
-.pinch-spacer{position:relative;min-width:100%}
-.pinch-surface{transform-origin:0 0;width:max-content;min-width:100%;padding:6px;will-change:transform}
+.pinch-spacer{position:relative;display:block;min-width:0}
+.pinch-surface{transform-origin:0 0;width:max-content;min-width:100%;padding:6px;will-change:transform;box-sizing:border-box}
 #view-turni .pinch-pane .week-block{overflow:visible}
 #view-ferie .pinch-pane .month-ferie > div,
 #view-ferie .pinch-pane .ferie-year-wrap{overflow:visible;border:0;border-radius:0}
