@@ -12,8 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root {
-  /* Palette nuovo logo Fastweb: navy + giallo (banda) + giallo chiaro pieno (linea sottile) */
-  --brand:#F5E000; --brand-light:#FFE94D; --brand-dark:#141848; --brand-hover:#FFE84A; --brand-navy-mid:#1E2460;
+  /* Palette nuovo logo Fastweb: navy + giallo; linea sottile = stesso giallo semi-trasparente */
+  --brand:#F5E000; --brand-stripe-thin:rgba(245,224,0,.42); --brand-dark:#141848; --brand-hover:#FFE84A; --brand-navy-mid:#1E2460;
   --ink:#0A1028; --muted:#5C6178; --bg:#F4F5F8; --panel:#fff;
   --line:#E2E4EC; --line-strong:#C5C8D4; --ok-bg:#EBF7E6; --ok-line:#91DB8B; --neg:#BA0517;
   --shadow:0 2px 4px rgba(20,24,72,.08), 0 0 1px rgba(20,24,72,.14); --radius:4px;
@@ -78,11 +78,11 @@ th{color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.0
   transform:skewY(-9deg);transform-origin:center bottom;
   pointer-events:none;
 }
-/* linea sottile: giallo chiaro pieno (non trasparente) */
+/* linea sottile: stesso giallo, più trasparente (come OOH Fastweb) */
 .login-brand::before{
-  bottom:118px;height:10px;background:var(--brand-light);
+  bottom:118px;height:9px;background:var(--brand-stripe-thin);
 }
-/* banda larga: giallo saturo */
+/* banda larga: giallo pieno */
 .login-brand::after{
   bottom:-22px;height:90px;background:var(--brand);
 }
