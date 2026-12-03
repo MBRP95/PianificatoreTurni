@@ -89,7 +89,7 @@ body.cloud-embed main{max-width:none;padding:10px 10px 28px}
 body.cloud-embed header .wrap{max-width:none}
 .month-ferie{margin-bottom:14px}
 .month-ferie h3{margin:0 0 6px;font-size:.92rem}
-/* Pinch zoom: transform+spacer (zoom in/out ok). Nomi non sticky. Note a misura fissa. */
+/* Pinch zoom: transform+spacer (zoom in/out ok). Nomi non sticky. Note scalano col resto. */
 .pinch-pane{
   display:block;width:100%;max-width:100%;min-width:0;
   overflow:auto;-webkit-overflow-scrolling:touch;
@@ -120,11 +120,6 @@ body.cloud-embed header .wrap{max-width:none}
 .pinch-pane #ferieYearTable th:first-child,
 .pinch-pane #ferieYearTable td:first-child{
   position:static!important;left:auto!important;
-}
-/* Note celle: misura tipografica fissa (compensa lo scale del pinch) */
-.pinch-surface table.turni td.cell .cell-note{
-  font-size:calc(.66rem / var(--z,1));
-  margin-top:calc(3px / var(--z,1));
 }
 @media(min-width:901px){
   .pinch-pane{max-height:none}
@@ -3195,7 +3190,7 @@ async function initCloudFromParent(){
   }
 }
 
-/** Pinch zoom: transform + spacer (zoom out/in). Nomi non sticky. Note a misura fissa. */
+/** Pinch zoom: transform + spacer (zoom out/in). Nomi non sticky. Note scalano col grid. */
 const pinchLevels={};
 function pinchDist(a,b){ return Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY); }
 function ensurePinchSpacer(pane, surface){
