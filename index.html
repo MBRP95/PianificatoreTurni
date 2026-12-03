@@ -12,8 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root {
-  /* Palette nuovo logo Fastweb: navy + giallo canarino */
-  --brand:#F5E000; --brand-dark:#141848; --brand-hover:#FFE84A; --brand-navy-mid:#1E2460;
+  /* Palette nuovo logo Fastweb: navy + giallo (banda) + giallo chiaro (linea sottile) */
+  --brand:#F5E000; --brand-light:#FFF59A; --brand-dark:#141848; --brand-hover:#FFE84A; --brand-navy-mid:#1E2460;
   --ink:#0A1028; --muted:#5C6178; --bg:#F4F5F8; --panel:#fff;
   --line:#E2E4EC; --line-strong:#C5C8D4; --ok-bg:#EBF7E6; --ok-line:#91DB8B; --neg:#BA0517;
   --shadow:0 2px 4px rgba(20,24,72,.08), 0 0 1px rgba(20,24,72,.14); --radius:4px;
@@ -74,9 +74,10 @@ th{color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.0
 /* Doppia fascia diagonale Fastweb: linea sottile + gap navy + banda larga */
 .login-brand::after{
   content:"";position:absolute;left:-22%;right:-22%;bottom:-22px;height:148px;
+  /* linea sottile più chiara + banda giallo saturo (come OOH Fastweb) */
   background:linear-gradient(
     to bottom,
-    var(--brand) 0 8px,
+    var(--brand-light) 0 8px,
     transparent 8px 58px,
     var(--brand) 58px 100%
   );
@@ -110,7 +111,7 @@ th{color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.0
   .login-brand{min-height:260px;padding:28px 24px 126px}
   .login-brand::after{
     bottom:-16px;height:120px;
-    background:linear-gradient(to bottom,var(--brand) 0 7px,transparent 7px 50px,var(--brand) 50px 100%);
+    background:linear-gradient(to bottom,var(--brand-light) 0 7px,transparent 7px 50px,var(--brand) 50px 100%);
   }
   .login-brand-copy h1{font-size:1.45rem}
 }
