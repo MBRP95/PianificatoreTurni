@@ -1198,25 +1198,160 @@ async function saveState(announce=true){
   if(folderOk) setFolderStatus(CLOUD_MODE
     ? `Ultimo salvataggio Firebase: ${CLOUD_SHOP_ID}/${getYear()} · `+new Date(state.updatedAt).toLocaleString("it-IT")
     : `Ultimo salvataggio: ${yearStateFilename(getYear())} · `+new Date(state.updatedAt).toLocaleString("it-IT"));
+  // Persisti anche turni di confine modificati (altro anno)
+  for(const y of Object.keys(neighborYears)){
+    if(neighborYears[y]?.dirty){
+      try{ await saveNeighborYear(Number(y)); }
+      catch(e){ if(announce) console.warn("Salvataggio anno confine", y, e); }
+    }
+  }
+}
+
+/** Turni di anni adiacenti (settimane a cavallo: fine dic ↔ inizio gen). */
+const neighborYears={}; // year -> { turni, dirty }
+function dateYear(ds){ return Number(String(ds||"").slice(0,4)); }
+function cloneTurniMap(turni){
+  const out={};
+  if(!turni || typeof turni!=="object") return out;
+  for(const pid of Object.keys(turni)){
+    const bag=turni[pid];
+    if(!bag || typeof bag!=="object"){ out[pid]={}; continue; }
+    out[pid]={};
+    for(const ds of Object.keys(bag)) out[pid][ds]=normalizeEntry(bag[ds]);
+  }
+  return out;
+}
+async function loadNeighborYear(year){
+  const y=Number(year);
+  if(!Number.isFinite(y) || y===getYear()) return null;
+  if(neighborYears[y]) return neighborYears[y];
+  let turni={};
+  try{
+    if(CLOUD_MODE && CLOUD_SHOP_ID && window.parent?.TurniAuth?.loadArchive){
+      const remote=await window.parent.TurniAuth.loadArchive(CLOUD_SHOP_ID, y);
+      turni=cloneTurniMap(remote?.turni);
+    }else{
+      const raw=localStorage.getItem(storageKey(y));
+      if(raw){
+        const parsed=JSON.parse(raw);
+        turni=cloneTurniMap(parsed?.turni);
+      }
+    }
+  }catch(_){ turni={}; }
+  neighborYears[y]={ turni, dirty:false };
+  return neighborYears[y];
+}
+function borderYearsForMonth(year, month){
+  const years=new Set();
+  for(const week of weeksForMonth(year, month)){
+    for(const d of week){
+      const y=d.getFullYear();
+      if(y!==year) years.add(y);
+    }
+  }
+  return [...years];
+}
+async function ensureBorderYearsForMonth(year, month){
+  const need=borderYearsForMonth(year, month);
+  await Promise.all(need.map(y=>loadNeighborYear(y)));
+}
+function clearNeighborYears(){
+  for(const k of Object.keys(neighborYears)) delete neighborYears[k];
+}
+async function saveNeighborYear(year){
+  const y=Number(year);
+  const n=neighborYears[y];
+  if(!n || !n.dirty) return false;
+  if(CLOUD_MODE && CLOUD_SHOP_ID && window.parent?.TurniAuth?.loadArchive && window.parent?.TurniAuth?.saveArchive){
+    let remote=await window.parent.TurniAuth.loadArchive(CLOUD_SHOP_ID, y);
+    if(!remote || typeof remote!=="object"){
+      remote=emptyCloudState(y, CLOUD_SHOP_ID, CLOUD_SHOP_NAME);
+    }
+    if(!remote.turni || typeof remote.turni!=="object") remote.turni={};
+    for(const pid of Object.keys(n.turni||{})){
+      if(!remote.turni[pid]) remote.turni[pid]={};
+      // sincronizza solo le date di confine presenti in cache
+      for(const ds of Object.keys(n.turni[pid]||{})){
+        remote.turni[pid][ds]=n.turni[pid][ds];
+      }
+      // rimuovi date cancellate: confronta con le chiavi che appartengono a y e erano trackate
+      // (le delete già rimuovono la chiave da n.turni[pid]; per ripulire remote serve elenco deleted)
+    }
+    if(n.deleted){
+      for(const pid of Object.keys(n.deleted)){
+        if(!remote.turni[pid]) continue;
+        for(const ds of Object.keys(n.deleted[pid]||{})){
+          delete remote.turni[pid][ds];
+        }
+      }
+    }
+    remote.year=y;
+    remote.updatedAt=new Date().toISOString();
+    await window.parent.TurniAuth.saveArchive(CLOUD_SHOP_ID, y, remote);
+  }else{
+    let base={};
+    try{
+      const raw=localStorage.getItem(storageKey(y));
+      base=raw?JSON.parse(raw):{};
+    }catch(_){ base={}; }
+    if(!base.turni) base.turni={};
+    for(const pid of Object.keys(n.turni||{})){
+      if(!base.turni[pid]) base.turni[pid]={};
+      Object.assign(base.turni[pid], n.turni[pid]);
+    }
+    if(n.deleted){
+      for(const pid of Object.keys(n.deleted)){
+        if(!base.turni[pid]) continue;
+        for(const ds of Object.keys(n.deleted[pid]||{})) delete base.turni[pid][ds];
+      }
+    }
+    base.year=y;
+    base.updatedAt=new Date().toISOString();
+    localStorage.setItem(storageKey(y), JSON.stringify(base));
+  }
+  n.dirty=false;
+  n.deleted={};
+  return true;
 }
 
 function getEntry(personId, ds){
-  const e=normalizeEntry((state.turni[personId]||{})[ds]);
+  const y=dateYear(ds);
+  let bag;
+  if(y===getYear()) bag=(state.turni[personId]||{});
+  else bag=((neighborYears[y]||{}).turni||{})[personId]||{};
+  const e=normalizeEntry(bag[ds]);
   if(e.straordinario==null) e.straordinario=null;
   return e;
 }
 function setEntry(personId, ds, entry){
-  if(!state.turni[personId]) state.turni[personId]={};
+  const y=dateYear(ds);
   const prev=getEntry(personId, ds);
   const e=normalizeEntry(entry);
   // conserva la nota se il chiamante non la passa esplicitamente
   if(entry && typeof entry==="object" && !Array.isArray(entry) && !("note" in entry)){
     e.note=prev.note||null;
   }
-  if(isEmptyEntry(e)) delete state.turni[personId][ds];
-  else state.turni[personId][ds]=e;
-  // Aggiorna liberi fittizi del mese (SI→auto NO a mese completo)
-  if(ds && /^\d{4}-\d{2}-\d{2}$/.test(ds)){
+  if(y===getYear()){
+    if(!state.turni[personId]) state.turni[personId]={};
+    if(isEmptyEntry(e)) delete state.turni[personId][ds];
+    else state.turni[personId][ds]=e;
+  }else{
+    if(!neighborYears[y]) neighborYears[y]={ turni:{}, dirty:false, deleted:{} };
+    const n=neighborYears[y];
+    if(!n.turni[personId]) n.turni[personId]={};
+    if(!n.deleted) n.deleted={};
+    if(isEmptyEntry(e)){
+      delete n.turni[personId][ds];
+      if(!n.deleted[personId]) n.deleted[personId]={};
+      n.deleted[personId][ds]=true;
+    }else{
+      n.turni[personId][ds]=e;
+      if(n.deleted[personId]) delete n.deleted[personId][ds];
+    }
+    n.dirty=true;
+  }
+  // Aggiorna liberi fittizi del mese (SI→auto NO a mese completo) solo per l'anno aperto
+  if(y===getYear() && ds && /^\d{4}-\d{2}-\d{2}$/.test(ds)){
     reconcileLiberiFittizi(personId, Number(ds.slice(5,7)));
   }
 }
@@ -1775,7 +1910,7 @@ function showModal(html, bind){
 function renderMonthTabs(){
   const el=document.getElementById("monthTabs");
   el.innerHTML=MONTHS.map((m,i)=>`<button type="button" data-month="${i+1}" class="${currentMonth===i+1?"active":""}">${m.slice(0,3)}</button>`).join("");
-  el.querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>{ currentMonth=Number(btn.dataset.month); closeMenu(); renderAll(); }));
+  el.querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>{ currentMonth=Number(btn.dataset.month); closeMenu(); renderAll(); })); // async ok
 }
 
 function renderTurni(){
@@ -1817,15 +1952,18 @@ function renderTurni(){
   wrap.innerHTML=html;
   wrap.querySelectorAll("td.cell").forEach(td=>{
     td.addEventListener("click",(ev)=>{
-      if(td.dataset.inmonth!=="1") return;
+      const ds=td.dataset.date;
+      const y=dateYear(ds);
+      // Modificabili: giorni del mese/anno aperti + giorni di confine già caricati dall'anno vicino
+      if(y!==getYear() && !neighborYears[y]) return;
       const person=state.people.find(p=>p.id===td.dataset.person);
-      if(person && !personActiveOn(person, td.dataset.date)){
-        if(person.startDate && td.dataset.date < person.startDate) alert("Questa risorsa inizia il "+person.startDate);
+      if(person && !personActiveOn(person, ds)){
+        if(person.startDate && ds < person.startDate) alert("Questa risorsa inizia il "+person.startDate);
         else if(person.endDate) alert("Questa risorsa termina il "+person.endDate);
         return;
       }
       ev.stopPropagation();
-      openMenu(td.dataset.person, td.dataset.date, ev.clientX, ev.clientY);
+      openMenu(td.dataset.person, ds, ev.clientX, ev.clientY);
     });
   });
 }
@@ -2059,13 +2197,16 @@ function renderFerie(){
   document.getElementById("ferieYearTable").innerHTML=y;
 }
 
-function renderAll(){
+async function renderAll(){
   const label=resolveArchiveLabel(state);
   state.archiveLabel=label;
   document.title=label ? `Pianificatore Turni — ${label} ${getYear()}` : `Pianificatore Turni ${getYear()}`;
   const h1=document.querySelector("header h1");
   if(h1) h1.innerHTML=`Pianificatore Turni${label?` — ${escapeHtml(label)}`:""} <span id="yearLabel">${getYear()}</span>`;
   renderMonthTabs();
+  // Carica turni dell'anno vicino per le settimane a cavallo (dic↔gen)
+  try{ await ensureBorderYearsForMonth(getYear(), currentMonth); }
+  catch(_){}
   renderTurni();
   renderMonthNeeds();
   renderPeople();
@@ -3138,6 +3279,7 @@ async function initCloudFromParent(){
   const ny=document.getElementById("btnNewYear");
   if(ny) ny.classList.add("hidden");
   const targetYear=CLOUD_YEAR || getYear();
+  clearNeighborYears();
   state=emptyCloudState(targetYear, CLOUD_SHOP_ID, CLOUD_SHOP_NAME);
   setActiveYear(targetYear);
   setActiveArchive(normalizeArchiveId(CLOUD_SHOP_ID||"negozio"));
