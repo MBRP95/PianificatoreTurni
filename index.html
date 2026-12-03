@@ -65,18 +65,21 @@ th{color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.0
   min-height:100vh;display:grid;grid-template-columns:minmax(280px,42%) 1fr;background:#fff;
 }
 .login-brand{
-  position:relative;overflow:hidden;color:#fff;padding:48px 40px 56px;
+  position:relative;overflow:hidden;color:#fff;padding:48px 40px 72px;
   background:
-    radial-gradient(900px 480px at -10% -20%, rgba(245,224,0,.16), transparent 55%),
+    radial-gradient(900px 480px at -10% -20%, rgba(245,224,0,.12), transparent 55%),
     linear-gradient(165deg, #0C1038 0%, var(--brand-dark) 48%, var(--brand-navy-mid) 100%);
   display:flex;flex-direction:column;justify-content:space-between;gap:32px;
 }
+/* Doppia fascia diagonale stile Fastweb: linea sottile + banda larga */
+.login-brand::before,
 .login-brand::after{
-  content:"";position:absolute;left:-8%;right:-8%;bottom:0;height:18%;
-  background:var(--brand);
-  transform:skewY(-8deg);transform-origin:left bottom;
+  content:"";position:absolute;left:-12%;right:-12%;
+  background:var(--brand);transform:skewY(-9deg);transform-origin:left bottom;
   pointer-events:none;
 }
+.login-brand::before{bottom:22%;height:5px} /* linea sottile superiore */
+.login-brand::after{bottom:-2%;height:16%}  /* banda larga inferiore */
 .login-brand-top{position:relative;z-index:1;display:flex;align-items:center;gap:12px}
 .login-brand-top .brand-mark{width:36px;height:36px;border-radius:8px}
 .login-brand-top .brand-mark svg{width:22px;height:22px}
@@ -84,7 +87,7 @@ th{color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.0
 .login-brand-copy{position:relative;z-index:1;max-width:360px}
 .login-brand-copy h1{margin:0 0 12px;font-size:clamp(1.6rem,2.4vw,2.1rem);line-height:1.2;font-weight:700;letter-spacing:-.02em}
 .login-brand-copy p{margin:0;font-size:1rem;line-height:1.55;color:rgba(255,255,255,.82)}
-.login-brand-foot{position:relative;z-index:1;font-size:.8rem;color:var(--brand-dark);font-weight:700}
+.login-brand-foot{position:relative;z-index:1;margin-bottom:8px;font-size:.8rem;color:rgba(255,255,255,.62);font-weight:500;letter-spacing:.02em}
 .login-form-pane{
   display:flex;align-items:center;justify-content:center;padding:40px 24px;
   background:linear-gradient(180deg,#F7F8FC 0%, #EEF0F6 100%);
@@ -101,7 +104,9 @@ th{color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.0
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:860px){
   .login-shell{grid-template-columns:1fr}
-  .login-brand{min-height:220px;padding:28px 24px}
+  .login-brand{min-height:240px;padding:28px 24px 56px}
+  .login-brand::before{bottom:20%;height:4px}
+  .login-brand::after{bottom:-2%;height:14%}
   .login-brand-copy h1{font-size:1.45rem}
 }
 @media(max-width:700px){
