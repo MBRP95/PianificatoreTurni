@@ -89,7 +89,7 @@ body.cloud-embed main{max-width:none;padding:10px 10px 28px}
 body.cloud-embed header .wrap{max-width:none}
 .month-ferie{margin-bottom:14px}
 .month-ferie h3{margin:0 0 6px;font-size:.92rem}
-/* Pinch zoom locale (iframe). Dopo lo zoom lo spacer espande lo scroll → pan 1 dito ok. */
+/* Pinch zoom locale: scala misure reali (niente transform) così sticky nomi resta fisso. */
 .pinch-pane{
   display:block;width:100%;max-width:100%;min-width:0;
   overflow:auto;-webkit-overflow-scrolling:touch;
@@ -99,11 +99,60 @@ body.cloud-embed header .wrap{max-width:none}
   max-height:min(72vh,820px);
   box-sizing:border-box;
 }
-.pinch-spacer{position:relative;display:block;min-width:0}
-.pinch-surface{transform-origin:0 0;width:max-content;min-width:100%;padding:6px;will-change:transform;box-sizing:border-box}
-#view-turni .pinch-pane .week-block{overflow:visible}
+.pinch-surface{
+  --z:1;
+  width:max-content;min-width:100%;padding:6px;box-sizing:border-box;
+}
+#view-turni .pinch-pane .week-block{overflow:visible;border:0;border-radius:0;margin-bottom:calc(14px * var(--z,1))}
 #view-ferie .pinch-pane .month-ferie > div,
 #view-ferie .pinch-pane .ferie-year-wrap{overflow:visible;border:0;border-radius:0}
+/* Turni: dimensioni proporzionali a --z (sticky left resta coerente) */
+.pinch-surface table.turni{font-size:calc(.76rem * var(--z));min-width:calc(980px * var(--z))}
+.pinch-surface table.turni th,
+.pinch-surface table.turni td{min-width:calc(88px * var(--z));padding:calc(5px * var(--z)) calc(4px * var(--z))}
+.pinch-surface table.turni th.wd,
+.pinch-surface table.turni tr.wd th{font-size:calc(.72rem * var(--z));padding:calc(7px * var(--z)) calc(4px * var(--z))}
+.pinch-surface table.turni tr.days th{font-size:calc(.78rem * var(--z));padding:calc(6px * var(--z)) calc(3px * var(--z))}
+.pinch-surface table.turni th.label,
+.pinch-surface table.turni td.label{
+  min-width:calc(190px * var(--z));max-width:calc(260px * var(--z));
+  font-size:calc(.7rem * var(--z));padding-left:calc(8px * var(--z));
+  position:sticky;left:0;z-index:3;background:#f7f8fa;
+}
+.pinch-surface table.turni th.storeh,
+.pinch-surface table.turni td.store{
+  min-width:calc(90px * var(--z));font-size:calc(.72rem * var(--z));
+  position:sticky;left:calc(190px * var(--z));z-index:3;background:#f7f8fa;
+}
+.pinch-surface table.turni td.cell{height:calc(44px * var(--z));min-height:calc(44px * var(--z))}
+.pinch-surface table.turni th.ot,
+.pinch-surface table.turni td.ot-val{min-width:calc(78px * var(--z))}
+/* Ferie: stesso approccio */
+.pinch-surface .month-ferie h3{font-size:calc(.92rem * var(--z))}
+.pinch-surface .summary,
+.pinch-surface #ferieYearTable{font-size:calc(.8rem * var(--z));width:max-content;min-width:calc(980px * var(--z));table-layout:auto}
+.pinch-surface #ferieYearTable{min-width:calc(720px * var(--z))}
+.pinch-surface .summary th,
+.pinch-surface .summary td,
+.pinch-surface #ferieYearTable th,
+.pinch-surface #ferieYearTable td{padding:calc(6px * var(--z)) calc(4px * var(--z))}
+.pinch-surface .summary th,
+.pinch-surface #ferieYearTable th{font-size:calc(.66rem * var(--z));min-width:calc(70px * var(--z))}
+.pinch-surface .summary th:first-child,
+.pinch-surface .summary td:first-child,
+.pinch-surface #ferieYearTable th:first-child,
+.pinch-surface #ferieYearTable td:first-child{
+  min-width:calc(160px * var(--z));max-width:none;position:sticky;left:0;z-index:3;background:#fff;
+  overflow:visible;text-overflow:clip;
+}
+.pinch-surface .field-wrap input.mat-input{width:calc(72px * var(--z));font-size:calc(.8rem * var(--z))}
+.pinch-surface button.fittizi-sw{min-width:calc(52px * var(--z));font-size:calc(.7rem * var(--z))}
+@media(max-width:900px){
+  .pinch-surface table.turni th.label,
+  .pinch-surface table.turni td.label{min-width:calc(140px * var(--z));max-width:calc(220px * var(--z))}
+  .pinch-surface table.turni th.storeh,
+  .pinch-surface table.turni td.store{left:calc(140px * var(--z));min-width:calc(84px * var(--z))}
+}
 @media(min-width:901px){
   .pinch-pane{max-height:none}
 }
@@ -2921,6 +2970,14 @@ function showTab(tab){
   document.getElementById("view-risorse").classList.toggle("hidden", tab!=="risorse");
   const hoursBtn=document.getElementById("btnHoursExport");
   if(hoursBtn) hoursBtn.classList.toggle("hidden", tab!=="turni");
+  // Dopo aver reso visibile il tab, ricalcola lo zoom (da nascosto le misure erano 0)
+  requestAnimationFrame(()=>{
+    refreshPinchPanes();
+    if(tab==="ferie"){
+      const pane=document.getElementById("feriePinchPane");
+      if(pane && (pinchLevels.ferie||1)===1){ pane.scrollTop=0; pane.scrollLeft=0; }
+    }
+  });
 }
 
 async function loadPrevYearForRollover(prevYear, targetYear){
@@ -3165,29 +3222,18 @@ async function initCloudFromParent(){
   }
 }
 
-/** Pinch zoom sulle griglie. Scale+spacer → dopo lo zoom si può scorrere in tutte le direzioni. */
+/** Pinch zoom: scala --z (misure CSS), niente transform → i nomi sticky restano fissi. */
 const pinchLevels={};
 function pinchDist(a,b){ return Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY); }
-function ensurePinchSpacer(pane, surface){
-  let spacer=pane.querySelector("[data-pinch-spacer]");
-  if(spacer) return spacer;
-  spacer=document.createElement("div");
-  spacer.className="pinch-spacer";
-  spacer.dataset.pinchSpacer="1";
-  surface.parentNode.insertBefore(spacer, surface);
-  spacer.appendChild(surface);
-  return spacer;
-}
-function measurePinchNaturalSize(surface){
-  const prevTransform=surface.style.transform;
-  const prevZoom=surface.style.zoom;
-  surface.style.transform="none";
+function unwrapLegacyPinchSpacer(pane, surface){
+  const spacer=pane.querySelector("[data-pinch-spacer]");
+  if(!spacer || !surface) return;
+  if(spacer.contains(surface)) pane.insertBefore(surface, spacer);
+  spacer.remove();
+  surface.style.transform="";
   surface.style.zoom="";
-  const w=Math.max(surface.scrollWidth, surface.offsetWidth, 1);
-  const h=Math.max(surface.scrollHeight, surface.offsetHeight, 1);
-  surface.style.transform=prevTransform;
-  surface.style.zoom=prevZoom;
-  return { w, h };
+  surface.style.marginRight="";
+  surface.style.marginBottom="";
 }
 function applyPinchZoom(pane, z, pivotClient){
   if(!pane) return 1;
@@ -3197,27 +3243,20 @@ function applyPinchZoom(pane, z, pivotClient){
   next=Math.min(12, Math.max(0.15, next));
   const surface=pane.querySelector("[data-pinch-surface]");
   if(!surface) return next;
-  const spacer=ensurePinchSpacer(pane, surface);
+  unwrapLegacyPinchSpacer(pane, surface);
   const prev=pinchLevels[key]||1;
-  const { w:naturalW, h:naturalH }=measurePinchNaturalSize(surface);
-
-  // Mantieni sotto il punto di pinch la stessa zona di contenuto
   const rect=pane.getBoundingClientRect();
   const pivotX=pivotClient ? (pivotClient.x-rect.left) : (pane.clientWidth/2);
   const pivotY=pivotClient ? (pivotClient.y-rect.top) : (pane.clientHeight/2);
   const contentX=(pane.scrollLeft+pivotX)/prev;
   const contentY=(pane.scrollTop+pivotY)/prev;
-
-  // Niente CSS zoom: su mobile espande male lo scroll. Solo transform + spacer.
-  surface.style.zoom="";
-  surface.style.transformOrigin="0 0";
-  surface.style.transform=`scale(${next})`;
-  spacer.style.width=`${Math.ceil(naturalW*next)}px`;
-  spacer.style.height=`${Math.ceil(naturalH*next)}px`;
+  surface.style.setProperty("--z", String(next));
   pinchLevels[key]=next;
-
-  pane.scrollLeft=Math.max(0, contentX*next-pivotX);
-  pane.scrollTop=Math.max(0, contentY*next-pivotY);
+  // Dopo il reflow delle nuove misure, riposiziona lo scroll sul punto pinch
+  requestAnimationFrame(()=>{
+    pane.scrollLeft=Math.max(0, contentX*next-pivotX);
+    pane.scrollTop=Math.max(0, contentY*next-pivotY);
+  });
   return next;
 }
 function bindPinchPane(pane){
@@ -3230,9 +3269,7 @@ function bindPinchPane(pane){
     if(e.touches.length===2){
       gesture={
         dist:pinchDist(e.touches[0], e.touches[1])||1,
-        zoom:pinchLevels[key]||1,
-        midX:(e.touches[0].clientX+e.touches[1].clientX)/2,
-        midY:(e.touches[0].clientY+e.touches[1].clientY)/2
+        zoom:pinchLevels[key]||1
       };
     }
   }, {passive:true});
@@ -3248,7 +3285,6 @@ function bindPinchPane(pane){
   const end=()=>{ gesture=null; };
   pane.addEventListener("touchend", end, {passive:true});
   pane.addEventListener("touchcancel", end, {passive:true});
-  // Doppio tap → 100%
   let lastTap=0;
   pane.addEventListener("touchend", (e)=>{
     if(e.touches.length>0) return;
@@ -3262,6 +3298,8 @@ function bindAllPinchPanes(){
 }
 function refreshPinchPanes(){
   document.querySelectorAll(".pinch-pane").forEach(pane=>{
+    // Non misurare/applicare su tab nascosta (altezza 0 → contenuto “sparisce”)
+    if(pane.closest(".hidden")) return;
     const key=pane.dataset.pinchKey||"pane";
     applyPinchZoom(pane, pinchLevels[key]||1);
   });
