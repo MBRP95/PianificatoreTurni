@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=0.25, maximum-scale=10, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <title>Pianificatore Turni</title>
@@ -87,37 +87,8 @@ body.cloud-embed main{max-width:none;padding:10px 10px 28px}
 body.cloud-embed header .wrap{max-width:none}
 .month-ferie{margin-bottom:14px}
 .month-ferie h3{margin:0 0 6px;font-size:.92rem}
-/* Zoom locale (pinch + pulsanti) su Turni e Ferie */
-.zoom-shell{display:grid;gap:8px;margin-top:8px}
-.zoom-toolbar{
-  display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;
-  padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:#f7f8fa;
-  position:sticky;top:0;z-index:5;width:fit-content;max-width:100%;
-}
-.zoom-toolbar .zoom-hint{font-size:.72rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-right:2px}
-.zoom-toolbar .zoom-pct{min-width:3.2em;text-align:center;font-size:.82rem;font-weight:700;font-variant-numeric:tabular-nums}
-.zoom-btn{min-width:34px;padding:6px 10px;font-weight:800;line-height:1}
-.zoom-viewport{
-  overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;
-  border:1px solid var(--line);border-radius:10px;background:#fff;
-  max-height:min(70vh,720px);
-}
-.zoom-canvas{
-  transform-origin:0 0;
-  width:max-content;min-width:100%;
-  padding:8px;
-}
-#view-turni .zoom-viewport{max-height:min(68vh,760px)}
-#view-ferie .zoom-viewport{max-height:min(72vh,820px)}
-#view-turni .zoom-canvas .week-block{overflow:visible;max-width:none}
-#view-ferie .zoom-canvas .month-ferie > div,
-#view-ferie .zoom-canvas .ferie-year-wrap{overflow:visible;border:0;border-radius:0}
-@media(min-width:901px){
-  .zoom-viewport{max-height:none}
-  .zoom-toolbar .zoom-hint::after{content:" (pinch o +/−)";font-weight:600;text-transform:none;letter-spacing:0;color:#9a9a98}
-}
-
-/* Tabella ferie/PAR: su desktop piena larghezza; su mobile scroll orizzontale (niente colonne schiacciate) */
+/* Tabella ferie/PAR: su desktop piena larghezza; su mobile scroll orizzontale.
+   Zoom: pinch nativo del browser (viewport user-scalable), senza barra né limiti custom. */
 #view-ferie .month-ferie > div,
 #view-ferie .ferie-year-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px;background:#fff}
 #view-ferie .summary,
@@ -157,7 +128,6 @@ body.cloud-embed header .wrap{max-width:none}
     background:#fff;box-shadow:1px 0 0 var(--line);
     overflow:visible;text-overflow:clip;
   }
-  .zoom-toolbar{position:sticky;top:0}
   table.turni th.label,table.turni td.label{min-width:170px;max-width:none}
   #view-ferie .summary td,
   #view-ferie #ferieYearTable td{padding:8px 6px}
@@ -284,20 +254,7 @@ html.cloud-boot #btnNewYear{display:none!important}
       </div>
     </div>
     <div id="monthTabs"></div>
-    <div class="zoom-shell" data-zoom-key="turni" id="turniZoomShell">
-      <div class="zoom-toolbar" aria-label="Zoom turni">
-        <span class="zoom-hint">Zoom</span>
-        <button type="button" class="zoom-btn" data-zoom="out" title="Riduci">−</button>
-        <span class="zoom-pct" data-zoom-label>100%</span>
-        <button type="button" class="zoom-btn" data-zoom="in" title="Ingrandisci">+</button>
-        <button type="button" class="zoom-btn" data-zoom="reset" title="Ripristina 100%">100%</button>
-      </div>
-      <div class="zoom-viewport" data-zoom-viewport>
-        <div class="zoom-canvas" data-zoom-canvas>
-          <div id="turniGrid"></div>
-        </div>
-      </div>
-    </div>
+    <div id="turniGrid"></div>
     <div class="month-needs" id="monthNeedsPanel">
       <h3>Esigenze del mese</h3>
       <div class="month-needs-list" id="monthNeeds"></div>
@@ -306,25 +263,10 @@ html.cloud-boot #btnNewYear{display:none!important}
   </section>
 
   <section class="panel hidden" id="view-ferie">
-    <div class="toolbar" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-      <h2 style="margin:0">Calcolo ferie e PAR — mese per mese</h2>
-    </div>
-    <div class="zoom-shell" data-zoom-key="ferie" id="ferieZoomShell">
-      <div class="zoom-toolbar" aria-label="Zoom ferie">
-        <span class="zoom-hint">Zoom</span>
-        <button type="button" class="zoom-btn" data-zoom="out" title="Riduci">−</button>
-        <span class="zoom-pct" data-zoom-label>100%</span>
-        <button type="button" class="zoom-btn" data-zoom="in" title="Ingrandisci">+</button>
-        <button type="button" class="zoom-btn" data-zoom="reset" title="Ripristina 100%">100%</button>
-      </div>
-      <div class="zoom-viewport" data-zoom-viewport>
-        <div class="zoom-canvas" data-zoom-canvas>
-          <div id="ferieMonths"></div>
-          <h2 style="margin-top:8px">Riepilogo annuale</h2>
-          <div class="ferie-year-wrap"><table class="summary" id="ferieYearTable"></table></div>
-        </div>
-      </div>
-    </div>
+    <h2>Calcolo ferie e PAR — mese per mese</h2>
+    <div id="ferieMonths"></div>
+    <h2 style="margin-top:8px">Riepilogo annuale</h2>
+    <div class="ferie-year-wrap"><table class="summary" id="ferieYearTable"></table></div>
     <div class="hint" style="margin-top:14px">
       <b>Per ogni giorno utile (full-time 40h):</b>
       <ul style="margin:6px 0 0;padding-left:18px">
@@ -2083,7 +2025,6 @@ function renderAll(){
   renderMonthNeeds();
   renderPeople();
   renderFerie();
-  refreshZoomShells();
   const st=document.getElementById("saveStatus");
   if(st&&state.updatedAt) st.textContent=`${label||getArchiveId()} · anno ${getYear()} · aggiornato `+new Date(state.updatedAt).toLocaleString("it-IT");
 }
@@ -3196,102 +3137,6 @@ async function initCloudFromParent(){
   }
 }
 
-const ZOOM_MIN=0.75;
-const ZOOM_MAX=2.4;
-const ZOOM_STEP=0.15;
-const zoomLevels={};
-
-function zoomStorageKey(key){ return `pianificatore-pane-zoom-${key}-v1`; }
-function readStoredZoom(key){
-  try{
-    const n=Number(localStorage.getItem(zoomStorageKey(key)));
-    if(Number.isFinite(n) && n>=ZOOM_MIN && n<=ZOOM_MAX) return Math.round(n*100)/100;
-  }catch(_){}
-  return 1;
-}
-function writeStoredZoom(key, z){
-  try{ localStorage.setItem(zoomStorageKey(key), String(z)); }catch(_){}
-}
-function clampZoom(z){
-  return Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number(z)||1))*100)/100;
-}
-function touchDistance(a, b){
-  const dx=a.clientX-b.clientX, dy=a.clientY-b.clientY;
-  return Math.hypot(dx, dy);
-}
-function applyPaneZoom(shell, z){
-  if(!shell) return 1;
-  const key=shell.dataset.zoomKey||"pane";
-  const next=clampZoom(z);
-  zoomLevels[key]=next;
-  writeStoredZoom(key, next);
-  const canvas=shell.querySelector("[data-zoom-canvas]");
-  const label=shell.querySelector("[data-zoom-label]");
-  if(canvas){
-    // Chrome/Safari: zoom aggiorna anche lo spazio di layout (scroll corretto).
-    // Firefox: fallback transform + margini.
-    if("zoom" in canvas.style){
-      canvas.style.zoom=String(next);
-      canvas.style.transform="";
-      canvas.style.marginRight="";
-      canvas.style.marginBottom="";
-    }else{
-      canvas.style.zoom="";
-      canvas.style.transform=`scale(${next})`;
-      const w=canvas.scrollWidth||canvas.offsetWidth||0;
-      const h=canvas.scrollHeight||canvas.offsetHeight||0;
-      canvas.style.marginRight=`${Math.max(0, w*(next-1))}px`;
-      canvas.style.marginBottom=`${Math.max(0, h*(next-1))}px`;
-    }
-  }
-  if(label) label.textContent=`${Math.round(next*100)}%`;
-  return next;
-}
-function bindZoomShell(shell){
-  if(!shell || shell.dataset.zoomBound==="1") return;
-  shell.dataset.zoomBound="1";
-  const key=shell.dataset.zoomKey||"pane";
-  applyPaneZoom(shell, readStoredZoom(key));
-  shell.querySelectorAll("[data-zoom]").forEach(btn=>{
-    btn.addEventListener("click", ()=>{
-      const cur=zoomLevels[key]||1;
-      const mode=btn.dataset.zoom;
-      if(mode==="in") applyPaneZoom(shell, cur+ZOOM_STEP);
-      else if(mode==="out") applyPaneZoom(shell, cur-ZOOM_STEP);
-      else applyPaneZoom(shell, 1);
-    });
-  });
-  const viewport=shell.querySelector("[data-zoom-viewport]");
-  if(!viewport) return;
-  let pinch=null;
-  viewport.addEventListener("touchstart", (e)=>{
-    if(e.touches.length===2){
-      pinch={
-        dist:touchDistance(e.touches[0], e.touches[1]),
-        zoom:zoomLevels[key]||1
-      };
-    }
-  }, {passive:true});
-  viewport.addEventListener("touchmove", (e)=>{
-    if(e.touches.length!==2 || !pinch) return;
-    e.preventDefault();
-    const dist=touchDistance(e.touches[0], e.touches[1]);
-    if(pinch.dist<=0) return;
-    applyPaneZoom(shell, pinch.zoom*(dist/pinch.dist));
-  }, {passive:false});
-  viewport.addEventListener("touchend", ()=>{ pinch=null; }, {passive:true});
-  viewport.addEventListener("touchcancel", ()=>{ pinch=null; }, {passive:true});
-}
-function bindAllZoomShells(){
-  document.querySelectorAll(".zoom-shell").forEach(bindZoomShell);
-}
-function refreshZoomShells(){
-  document.querySelectorAll(".zoom-shell").forEach(shell=>{
-    const key=shell.dataset.zoomKey||"pane";
-    applyPaneZoom(shell, zoomLevels[key]||readStoredZoom(key));
-  });
-}
-
 function init(){
   document.querySelectorAll(".main-tabs [data-tab]").forEach(btn=>btn.addEventListener("click",()=>showTab(btn.dataset.tab)));
   document.getElementById("chooseFolder").addEventListener("click", ()=>chooseFolder());
@@ -3307,13 +3152,11 @@ function init(){
     if(!e.target.closest("#cellMenu") && !e.target.closest("td.cell")) closeMenu();
   });
   document.getElementById("modalBack").addEventListener("click",(e)=>{ if(e.target.id==="modalBack") closeModal(); });
-  bindAllZoomShells();
 
   const boot=async()=>{
     if(CLOUD_MODE) await initCloudFromParent();
     else if(!localStorage.getItem(storageKey(getYear()))) saveState(false);
     renderAll(); showTab("turni");
-    refreshZoomShells();
   };
   boot();
 }
