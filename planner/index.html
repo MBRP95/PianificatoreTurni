@@ -87,24 +87,52 @@ body.cloud-embed main{max-width:none;padding:10px 10px 28px}
 body.cloud-embed header .wrap{max-width:none}
 .month-ferie{margin-bottom:14px}
 .month-ferie h3{margin:0 0 6px;font-size:.92rem}
-/* Tabella ferie/PAR: piena larghezza, header su 2 righe */
-#view-ferie .month-ferie > div{overflow-x:auto}
+/* Tabella ferie/PAR: su desktop piena larghezza; su mobile scroll orizzontale (niente colonne schiacciate) */
+#view-ferie .month-ferie > div,
+#view-ferie .ferie-year-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px;background:#fff}
 #view-ferie .summary,
 #view-ferie #ferieYearTable{width:100%;font-size:.8rem;border-collapse:collapse;table-layout:fixed}
 #view-ferie .summary th,#view-ferie .summary td,
-#view-ferie #ferieYearTable th,#view-ferie #ferieYearTable td{padding:6px 4px;vertical-align:middle}
+#view-ferie #ferieYearTable th,#view-ferie #ferieYearTable td{padding:6px 4px;vertical-align:middle;border-bottom:1px solid var(--line)}
 #view-ferie .summary th,
-#view-ferie #ferieYearTable th{font-size:.66rem;letter-spacing:.01em;white-space:normal;line-height:1.15;text-align:center;vertical-align:bottom}
+#view-ferie #ferieYearTable th{font-size:.66rem;letter-spacing:.01em;white-space:normal;line-height:1.15;text-align:center;vertical-align:bottom;text-transform:none}
 #view-ferie .summary th:first-child,
 #view-ferie #ferieYearTable th:first-child,
 #view-ferie .summary td:first-child,
-#view-ferie #ferieYearTable td:first-child{width:12%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+#view-ferie #ferieYearTable td:first-child{width:12%;min-width:110px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 #view-ferie .summary td,
 #view-ferie #ferieYearTable td{text-align:center}
 #view-ferie .summary td.num,
 #view-ferie #ferieYearTable td.num{white-space:nowrap;text-align:center!important}
 #view-ferie .summary .field-wrap,
 #view-ferie .summary .fittizi-wrap{justify-content:center}
+@media(max-width:900px){
+  header{padding:10px 12px}
+  h1{font-size:1.02rem;line-height:1.25;max-width:100%;overflow-wrap:anywhere}
+  body.cloud-embed main{padding:8px 8px 28px}
+  .panel{padding:12px;border-radius:12px}
+  .main-tabs button{flex:1 1 auto;min-width:0;padding:8px 10px;font-size:.82rem}
+  #view-ferie .summary,
+  #view-ferie #ferieYearTable{
+    width:max-content;min-width:980px;table-layout:auto;font-size:.74rem;
+  }
+  #view-ferie #ferieYearTable{min-width:720px}
+  #view-ferie .summary th,
+  #view-ferie #ferieYearTable th{font-size:.62rem;min-width:70px;padding:8px 6px}
+  #view-ferie .summary th:first-child,
+  #view-ferie #ferieYearTable th:first-child,
+  #view-ferie .summary td:first-child,
+  #view-ferie #ferieYearTable td:first-child{
+    width:150px;min-width:150px;max-width:180px;position:sticky;left:0;z-index:2;
+    background:#fff;box-shadow:1px 0 0 var(--line);
+  }
+  #view-ferie .summary td,
+  #view-ferie #ferieYearTable td{padding:8px 6px}
+  .field-wrap{flex-direction:column;align-items:center;gap:4px}
+  .field-wrap input.mat-input{width:68px;font-size:.72rem}
+  button.mode-sw{min-width:22px;padding:2px 4px}
+  button.fittizi-sw{min-width:48px;padding:4px 6px;font-size:.68rem}
+}
 .field-wrap{display:inline-flex;align-items:center;gap:3px;justify-content:flex-end}
 .field-wrap input.mat-input{width:72px;border:1px solid var(--line);border-radius:6px;padding:3px 5px;font:inherit;font-size:.8rem;text-align:right}
 .field-wrap input.mat-input.auto{background:#f4f7f9;color:var(--muted)}
@@ -235,7 +263,7 @@ html.cloud-boot #btnNewYear{display:none!important}
     <h2>Calcolo ferie e PAR — mese per mese</h2>
     <div id="ferieMonths"></div>
     <h2 style="margin-top:8px">Riepilogo annuale</h2>
-    <div style="overflow-x:auto"><table class="summary" id="ferieYearTable"></table></div>
+    <div class="ferie-year-wrap"><table class="summary" id="ferieYearTable"></table></div>
     <div class="hint" style="margin-top:14px">
       <b>Per ogni giorno utile (full-time 40h):</b>
       <ul style="margin:6px 0 0;padding-left:18px">
@@ -2864,17 +2892,22 @@ function showTab(tab){
   if(hoursBtn) hoursBtn.classList.toggle("hidden", tab!=="turni");
 }
 
-async function applyCloudRolloverFromPrev(prevYear, targetYear){
+async function loadPrevYearForRollover(prevYear, targetYear){
   const prev=await window.parent?.TurniAuth?.loadArchive?.(CLOUD_SHOP_ID, prevYear);
   // [] e {} sono truthy in JS: esigi almeno un dipendente altrimenti il rollover
   // "riesce" a vuoto e salta il seed Modena.
   const prevPeople=Array.isArray(prev?.people) ? prev.people : null;
-  if(!(prev && prevPeople && prevPeople.length>0 && prev.turni && typeof prev.turni==="object")) return false;
+  if(!(prev && prevPeople && prevPeople.length>0 && prev.turni && typeof prev.turni==="object")) return null;
   if(isWrongShopCloudArchive(prev, CLOUD_SHOP_ID, CLOUD_SHOP_NAME)){
     setFolderStatus(`Archivio ${prevYear} non del negozio corrente (sembra Modena). Correggi il ${prevYear} prima di aprire il ${targetYear}.`);
-    return false;
+    return null;
   }
-  const prevHydrated=hydrateStateFromObject(prev, CLOUD_SHOP_NAME||CLOUD_SHOP_ID);
+  return hydrateStateFromObject(prev, CLOUD_SHOP_NAME||CLOUD_SHOP_ID);
+}
+
+async function applyCloudRolloverFromPrev(prevYear, targetYear){
+  const prevHydrated=await loadPrevYearForRollover(prevYear, targetYear);
+  if(!prevHydrated) return false;
   const beforeCount=(prevHydrated.people||[]).length;
   state=buildRolloverYearState(prevHydrated, prevYear, targetYear);
   if(CLOUD_SHOP_ID){
@@ -2897,6 +2930,91 @@ async function applyCloudRolloverFromPrev(prevYear, targetYear){
     );
   }catch(e){
     setFolderStatus(`Anno ${targetYear} preparato da ${prevYear}, ma salvataggio Firebase non riuscito: ${e.message}`);
+  }
+  return true;
+}
+
+/**
+ * Allinea i residui d'ingresso dell'anno aperto ai saldi di fine anno precedente.
+ * - Senza turni: ricostruisce l'anno (come un rollover fresco), tenendo eventuali assunti solo nel nuovo anno.
+ * - Con turni: aggiorna solo ferieRes/parRes delle risorse già presenti + aggiunge chi manca dal precedente.
+ */
+async function syncOpeningBalancesFromPrev(targetYear){
+  const y=Number(targetYear);
+  if(!Number.isFinite(y) || y<=DEFAULT_YEAR) return false;
+  const prevYear=y-1;
+  const prevHydrated=await loadPrevYearForRollover(prevYear, y);
+  if(!prevHydrated) return false;
+  const rolled=buildRolloverYearState(prevHydrated, prevYear, y);
+  if(!(rolled.people||[]).length) return false;
+  const rolledById=new Map(rolled.people.map(p=>[p.id, p]));
+  const emptyTurni=!archiveHasAnyTurni(state.turni);
+  let changed=false;
+
+  if(emptyTurni){
+    const onlyNew=(state.people||[]).filter(p=>p && p.id && !rolledById.has(p.id));
+    const nextPeople=[
+      ...rolled.people.map(p=>normalizePerson(p, y)),
+      ...onlyNew.map(p=>normalizePerson(p, y))
+    ];
+    const nextTurni={};
+    for(const p of nextPeople) nextTurni[p.id]={};
+    const samePeople=
+      nextPeople.length===(state.people||[]).length &&
+      nextPeople.every((p,i)=>{
+        const cur=(state.people||[])[i];
+        return cur && cur.id===p.id &&
+          Number(cur.ferieRes)===Number(p.ferieRes) &&
+          Number(cur.parRes)===Number(p.parRes);
+      });
+    if(!samePeople){
+      state={
+        ...state,
+        year:y,
+        people:nextPeople,
+        turni:nextTurni,
+        maturato:{},
+        goduto:{},
+        liberiFittizi:{},
+        fromYear:prevYear,
+        updatedAt:new Date().toISOString()
+      };
+      changed=true;
+    }
+  }else{
+    const byId=new Map((state.people||[]).map(p=>[p.id, p]));
+    for(const p of state.people||[]){
+      const r=rolledById.get(p.id);
+      if(!r) continue;
+      if(Number(p.ferieRes)!==Number(r.ferieRes) || Number(p.parRes)!==Number(r.parRes)){
+        p.ferieRes=Number(r.ferieRes)||0;
+        p.parRes=Number(r.parRes)||0;
+        changed=true;
+      }
+    }
+    for(const r of rolled.people){
+      if(byId.has(r.id)) continue;
+      state.people.push(normalizePerson(r, y));
+      if(!state.turni) state.turni={};
+      if(!state.turni[r.id]) state.turni[r.id]={};
+      changed=true;
+    }
+    if(changed) state.fromYear=prevYear;
+  }
+
+  if(!changed) return true;
+  if(CLOUD_SHOP_ID){
+    state.archiveId=normalizeArchiveId(CLOUD_SHOP_ID);
+    state.archiveLabel=CLOUD_SHOP_NAME || resolveArchiveLabel(state);
+  }
+  setActiveYear(y);
+  setActiveArchive(getArchiveId());
+  localStorage.setItem(storageKey(y), JSON.stringify(state));
+  try{
+    await saveState(false);
+    setFolderStatus(`Residui ${y} aggiornati dai saldi di fine ${prevYear} · ${state.people.length} dipendenti`);
+  }catch(e){
+    setFolderStatus(`Residui ${y} ricalcolati da ${prevYear}, ma salvataggio Firebase non riuscito: ${e.message}`);
   }
   return true;
 }
@@ -2986,7 +3104,13 @@ async function initCloudFromParent(){
       setActiveYear(getYear());
       setActiveArchive(getArchiveId());
       localStorage.setItem(storageKey(getYear()), JSON.stringify(state));
-      setFolderStatus("");
+      // Se l'anno successivo esiste già ma i residui sono vecchi/sbagliati,
+      // riallinea sempre ai saldi di fine anno precedente.
+      if(Number(targetYear)>DEFAULT_YEAR){
+        await syncOpeningBalancesFromPrev(targetYear);
+      }else{
+        setFolderStatus("");
+      }
       return;
     }
     const prevYear=targetYear-1;

@@ -102,9 +102,22 @@ th{color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.0
   .login-brand{min-height:220px;padding:28px 24px}
   .login-brand-copy h1{font-size:1.45rem}
 }
-@media(max-width:700px){.row{grid-template-columns:1fr}}
+@media(max-width:700px){
+  .row{grid-template-columns:1fr}
+  main{padding:12px 10px 32px}
+  main.planner-open{padding:6px}
+  #plannerBar{padding:8px;gap:8px}
+  #plannerBar .actions{width:100%;justify-content:stretch}
+  #plannerBar .actions button{flex:1 1 auto}
+  .global-header .wrap{padding:8px 10px;min-height:44px}
+  .brand-text strong{font-size:.92rem}
+  .header-actions button{padding:5px 8px;font-size:.78rem}
+}
 iframe#plannerFrame{width:100%;min-height:80vh;border:1px solid var(--line);border-radius:var(--radius);background:#fff}
-main.planner-open iframe#plannerFrame{min-height:calc(100vh - 120px);height:calc(100vh - 120px)}
+main.planner-open iframe#plannerFrame{min-height:calc(100vh - 120px);height:calc(100vh - 120px);border-radius:8px}
+@media(max-width:700px){
+  main.planner-open iframe#plannerFrame{min-height:calc(100vh - 150px);height:calc(100vh - 150px)}
+}
 </style>
 </head>
 <body>
@@ -502,7 +515,7 @@ function openPlanner(fromBar){
     shopId: currentProfile.shopId || "",
     shopName: currentProfile.shopName || "",
     year: year,
-    v: "49",
+    v: "50",
     _: String(Date.now()),
   });
   frame.src = "./planner/index.html?" + params.toString();
