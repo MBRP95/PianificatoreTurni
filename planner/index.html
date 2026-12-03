@@ -87,8 +87,19 @@ body.cloud-embed main{max-width:none;padding:10px 10px 28px}
 body.cloud-embed header .wrap{max-width:none}
 .month-ferie{margin-bottom:14px}
 .month-ferie h3{margin:0 0 6px;font-size:.92rem}
-/* Tabella ferie/PAR: su desktop piena larghezza; su mobile scroll orizzontale.
-   Zoom: pinch nativo del browser (viewport user-scalable), senza barra né limiti custom. */
+/* Pinch zoom locale (iframe: il pinch nativo della pagina non funziona). Niente barra. */
+.pinch-pane{
+  overflow:auto;-webkit-overflow-scrolling:touch;
+  border:1px solid var(--line);border-radius:10px;background:#fff;
+  /* pan a 1 dito; il pinch a 2 dita lo gestisce JS (senza limiti) */
+  touch-action:pan-x pan-y;
+  overscroll-behavior:contain;
+}
+.pinch-surface{transform-origin:0 0;width:max-content;min-width:100%;padding:6px}
+#view-turni .pinch-pane .week-block{overflow:visible}
+#view-ferie .pinch-pane .month-ferie > div,
+#view-ferie .pinch-pane .ferie-year-wrap{overflow:visible;border:0;border-radius:0}
+/* Tabella ferie/PAR: su desktop piena larghezza; su mobile scroll orizzontale */
 #view-ferie .month-ferie > div,
 #view-ferie .ferie-year-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px;background:#fff}
 #view-ferie .summary,
@@ -254,7 +265,11 @@ html.cloud-boot #btnNewYear{display:none!important}
       </div>
     </div>
     <div id="monthTabs"></div>
-    <div id="turniGrid"></div>
+    <div class="pinch-pane" data-pinch-key="turni" id="turniPinchPane">
+      <div class="pinch-surface" data-pinch-surface>
+        <div id="turniGrid"></div>
+      </div>
+    </div>
     <div class="month-needs" id="monthNeedsPanel">
       <h3>Esigenze del mese</h3>
       <div class="month-needs-list" id="monthNeeds"></div>
@@ -264,9 +279,13 @@ html.cloud-boot #btnNewYear{display:none!important}
 
   <section class="panel hidden" id="view-ferie">
     <h2>Calcolo ferie e PAR — mese per mese</h2>
-    <div id="ferieMonths"></div>
-    <h2 style="margin-top:8px">Riepilogo annuale</h2>
-    <div class="ferie-year-wrap"><table class="summary" id="ferieYearTable"></table></div>
+    <div class="pinch-pane" data-pinch-key="ferie" id="feriePinchPane">
+      <div class="pinch-surface" data-pinch-surface>
+        <div id="ferieMonths"></div>
+        <h2 style="margin-top:8px">Riepilogo annuale</h2>
+        <div class="ferie-year-wrap"><table class="summary" id="ferieYearTable"></table></div>
+      </div>
+    </div>
     <div class="hint" style="margin-top:14px">
       <b>Per ogni giorno utile (full-time 40h):</b>
       <ul style="margin:6px 0 0;padding-left:18px">
@@ -2025,6 +2044,7 @@ function renderAll(){
   renderMonthNeeds();
   renderPeople();
   renderFerie();
+  refreshPinchPanes();
   const st=document.getElementById("saveStatus");
   if(st&&state.updatedAt) st.textContent=`${label||getArchiveId()} · anno ${getYear()} · aggiornato `+new Date(state.updatedAt).toLocaleString("it-IT");
 }
@@ -3137,6 +3157,77 @@ async function initCloudFromParent(){
   }
 }
 
+/** Pinch zoom sulle griglie (necessario nell'iframe: il pinch di sistema non arriva). Senza barra, senza tetto/floor. */
+const pinchLevels={};
+function pinchDist(a,b){ return Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY); }
+function applyPinchZoom(pane, z){
+  if(!pane) return 1;
+  const key=pane.dataset.pinchKey||"pane";
+  // Nessun limite soft: solo evita valori degeneri (0 / Inf)
+  let next=Number(z);
+  if(!Number.isFinite(next) || next<=0) next=1;
+  next=Math.min(12, Math.max(0.15, next));
+  pinchLevels[key]=next;
+  const surface=pane.querySelector("[data-pinch-surface]");
+  if(!surface) return next;
+  if("zoom" in surface.style){
+    surface.style.zoom=String(next);
+    surface.style.transform="";
+    surface.style.marginRight="";
+    surface.style.marginBottom="";
+  }else{
+    surface.style.zoom="";
+    surface.style.transform=`scale(${next})`;
+    const w=surface.scrollWidth||surface.offsetWidth||0;
+    const h=surface.scrollHeight||surface.offsetHeight||0;
+    surface.style.marginRight=`${Math.max(0, w*(next-1))}px`;
+    surface.style.marginBottom=`${Math.max(0, h*(next-1))}px`;
+  }
+  return next;
+}
+function bindPinchPane(pane){
+  if(!pane || pane.dataset.pinchBound==="1") return;
+  pane.dataset.pinchBound="1";
+  const key=pane.dataset.pinchKey||"pane";
+  applyPinchZoom(pane, pinchLevels[key]||1);
+  let gesture=null;
+  pane.addEventListener("touchstart", (e)=>{
+    if(e.touches.length===2){
+      gesture={
+        dist:pinchDist(e.touches[0], e.touches[1])||1,
+        zoom:pinchLevels[key]||1
+      };
+    }
+  }, {passive:true});
+  pane.addEventListener("touchmove", (e)=>{
+    if(e.touches.length!==2 || !gesture) return;
+    e.preventDefault();
+    const dist=pinchDist(e.touches[0], e.touches[1]);
+    if(dist<=0) return;
+    applyPinchZoom(pane, gesture.zoom*(dist/gesture.dist));
+  }, {passive:false});
+  const end=()=>{ gesture=null; };
+  pane.addEventListener("touchend", end, {passive:true});
+  pane.addEventListener("touchcancel", end, {passive:true});
+  // Doppio tap → 100% (senza UI)
+  let lastTap=0;
+  pane.addEventListener("touchend", (e)=>{
+    if(e.touches.length>0) return;
+    const now=Date.now();
+    if(now-lastTap<280){ applyPinchZoom(pane, 1); lastTap=0; }
+    else lastTap=now;
+  }, {passive:true});
+}
+function bindAllPinchPanes(){
+  document.querySelectorAll(".pinch-pane").forEach(bindPinchPane);
+}
+function refreshPinchPanes(){
+  document.querySelectorAll(".pinch-pane").forEach(pane=>{
+    const key=pane.dataset.pinchKey||"pane";
+    applyPinchZoom(pane, pinchLevels[key]||1);
+  });
+}
+
 function init(){
   document.querySelectorAll(".main-tabs [data-tab]").forEach(btn=>btn.addEventListener("click",()=>showTab(btn.dataset.tab)));
   document.getElementById("chooseFolder").addEventListener("click", ()=>chooseFolder());
@@ -3152,11 +3243,13 @@ function init(){
     if(!e.target.closest("#cellMenu") && !e.target.closest("td.cell")) closeMenu();
   });
   document.getElementById("modalBack").addEventListener("click",(e)=>{ if(e.target.id==="modalBack") closeModal(); });
+  bindAllPinchPanes();
 
   const boot=async()=>{
     if(CLOUD_MODE) await initCloudFromParent();
     else if(!localStorage.getItem(storageKey(getYear()))) saveState(false);
     renderAll(); showTab("turni");
+    refreshPinchPanes();
   };
   boot();
 }
