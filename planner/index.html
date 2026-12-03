@@ -87,18 +87,22 @@ body.cloud-embed main{max-width:none;padding:10px 10px 28px}
 body.cloud-embed header .wrap{max-width:none}
 .month-ferie{margin-bottom:14px}
 .month-ferie h3{margin:0 0 6px;font-size:.92rem}
-/* Pinch zoom locale (iframe: il pinch nativo della pagina non funziona). Niente barra. */
+/* Pinch zoom locale (iframe). Dopo lo zoom lo spacer espande lo scroll → pan 1 dito ok. */
 .pinch-pane{
   overflow:auto;-webkit-overflow-scrolling:touch;
   border:1px solid var(--line);border-radius:10px;background:#fff;
-  /* pan a 1 dito; il pinch a 2 dita lo gestisce JS (senza limiti) */
   touch-action:pan-x pan-y;
   overscroll-behavior:contain;
+  max-height:min(72vh,820px);
 }
-.pinch-surface{transform-origin:0 0;width:max-content;min-width:100%;padding:6px}
+.pinch-spacer{position:relative;min-width:100%}
+.pinch-surface{transform-origin:0 0;width:max-content;min-width:100%;padding:6px;will-change:transform}
 #view-turni .pinch-pane .week-block{overflow:visible}
 #view-ferie .pinch-pane .month-ferie > div,
 #view-ferie .pinch-pane .ferie-year-wrap{overflow:visible;border:0;border-radius:0}
+@media(min-width:901px){
+  .pinch-pane{max-height:none}
+}
 /* Tabella ferie/PAR: su desktop piena larghezza; su mobile scroll orizzontale */
 #view-ferie .month-ferie > div,
 #view-ferie .ferie-year-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px;background:#fff}
@@ -3157,32 +3161,59 @@ async function initCloudFromParent(){
   }
 }
 
-/** Pinch zoom sulle griglie (necessario nell'iframe: il pinch di sistema non arriva). Senza barra, senza tetto/floor. */
+/** Pinch zoom sulle griglie. Scale+spacer → dopo lo zoom si può scorrere in tutte le direzioni. */
 const pinchLevels={};
 function pinchDist(a,b){ return Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY); }
-function applyPinchZoom(pane, z){
+function ensurePinchSpacer(pane, surface){
+  let spacer=pane.querySelector("[data-pinch-spacer]");
+  if(spacer) return spacer;
+  spacer=document.createElement("div");
+  spacer.className="pinch-spacer";
+  spacer.dataset.pinchSpacer="1";
+  surface.parentNode.insertBefore(spacer, surface);
+  spacer.appendChild(surface);
+  return spacer;
+}
+function measurePinchNaturalSize(surface){
+  const prevTransform=surface.style.transform;
+  const prevZoom=surface.style.zoom;
+  surface.style.transform="none";
+  surface.style.zoom="";
+  const w=Math.max(surface.scrollWidth, surface.offsetWidth, 1);
+  const h=Math.max(surface.scrollHeight, surface.offsetHeight, 1);
+  surface.style.transform=prevTransform;
+  surface.style.zoom=prevZoom;
+  return { w, h };
+}
+function applyPinchZoom(pane, z, pivotClient){
   if(!pane) return 1;
   const key=pane.dataset.pinchKey||"pane";
-  // Nessun limite soft: solo evita valori degeneri (0 / Inf)
   let next=Number(z);
   if(!Number.isFinite(next) || next<=0) next=1;
   next=Math.min(12, Math.max(0.15, next));
-  pinchLevels[key]=next;
   const surface=pane.querySelector("[data-pinch-surface]");
   if(!surface) return next;
-  if("zoom" in surface.style){
-    surface.style.zoom=String(next);
-    surface.style.transform="";
-    surface.style.marginRight="";
-    surface.style.marginBottom="";
-  }else{
-    surface.style.zoom="";
-    surface.style.transform=`scale(${next})`;
-    const w=surface.scrollWidth||surface.offsetWidth||0;
-    const h=surface.scrollHeight||surface.offsetHeight||0;
-    surface.style.marginRight=`${Math.max(0, w*(next-1))}px`;
-    surface.style.marginBottom=`${Math.max(0, h*(next-1))}px`;
-  }
+  const spacer=ensurePinchSpacer(pane, surface);
+  const prev=pinchLevels[key]||1;
+  const { w:naturalW, h:naturalH }=measurePinchNaturalSize(surface);
+
+  // Mantieni sotto il punto di pinch la stessa zona di contenuto
+  const rect=pane.getBoundingClientRect();
+  const pivotX=pivotClient ? (pivotClient.x-rect.left) : (pane.clientWidth/2);
+  const pivotY=pivotClient ? (pivotClient.y-rect.top) : (pane.clientHeight/2);
+  const contentX=(pane.scrollLeft+pivotX)/prev;
+  const contentY=(pane.scrollTop+pivotY)/prev;
+
+  // Niente CSS zoom: su mobile espande male lo scroll. Solo transform + spacer.
+  surface.style.zoom="";
+  surface.style.transformOrigin="0 0";
+  surface.style.transform=`scale(${next})`;
+  spacer.style.width=`${Math.ceil(naturalW*next)}px`;
+  spacer.style.height=`${Math.ceil(naturalH*next)}px`;
+  pinchLevels[key]=next;
+
+  pane.scrollLeft=Math.max(0, contentX*next-pivotX);
+  pane.scrollTop=Math.max(0, contentY*next-pivotY);
   return next;
 }
 function bindPinchPane(pane){
@@ -3195,7 +3226,9 @@ function bindPinchPane(pane){
     if(e.touches.length===2){
       gesture={
         dist:pinchDist(e.touches[0], e.touches[1])||1,
-        zoom:pinchLevels[key]||1
+        zoom:pinchLevels[key]||1,
+        midX:(e.touches[0].clientX+e.touches[1].clientX)/2,
+        midY:(e.touches[0].clientY+e.touches[1].clientY)/2
       };
     }
   }, {passive:true});
@@ -3204,12 +3237,14 @@ function bindPinchPane(pane){
     e.preventDefault();
     const dist=pinchDist(e.touches[0], e.touches[1]);
     if(dist<=0) return;
-    applyPinchZoom(pane, gesture.zoom*(dist/gesture.dist));
+    const midX=(e.touches[0].clientX+e.touches[1].clientX)/2;
+    const midY=(e.touches[0].clientY+e.touches[1].clientY)/2;
+    applyPinchZoom(pane, gesture.zoom*(dist/gesture.dist), { x:midX, y:midY });
   }, {passive:false});
   const end=()=>{ gesture=null; };
   pane.addEventListener("touchend", end, {passive:true});
   pane.addEventListener("touchcancel", end, {passive:true});
-  // Doppio tap → 100% (senza UI)
+  // Doppio tap → 100%
   let lastTap=0;
   pane.addEventListener("touchend", (e)=>{
     if(e.touches.length>0) return;
