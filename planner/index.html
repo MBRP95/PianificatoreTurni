@@ -839,6 +839,17 @@ function personActiveInYear(person, year=getYear()){
 function peopleForMonth(year=getYear(), month=currentMonth){
   return peopleSorted().filter(p=>personActiveInMonth(p, year, month));
 }
+/** Attiva in almeno un giorno della settimana (ingresso/cessazione a metà mese). */
+function personActiveInWeek(person, weekDates){
+  if(!person || !Array.isArray(weekDates)) return false;
+  for(const d of weekDates){
+    if(personActiveOn(person, iso(d))) return true;
+  }
+  return false;
+}
+function peopleForWeek(weekDates, year=getYear(), month=currentMonth){
+  return peopleForMonth(year, month).filter(p=>personActiveInWeek(p, weekDates));
+}
 /** Nota esigenze per risorsa/mese (pianificazione turni). */
 function getEsigenzaMese(personId, month=currentMonth){
   const bag=(state.esigenzeMese||{})[personId];
@@ -1928,7 +1939,8 @@ function renderTurni(){
       html+=`<th class="${[inMonth?"":"out", d.getDay()===0?"sun":""].filter(Boolean).join(" ")}">${dayLabel}</th>`;
     });
     html+=`<th class="ot"></th></tr>`;
-    peopleForMonth(getYear(), currentMonth).forEach((person)=>{
+    // Solo chi è attivo almeno un giorno della settimana (ingresso/cessazione)
+    peopleForWeek(week, getYear(), currentMonth).forEach((person)=>{
       const ot=weekOvertime(person, week);
       const dayOts=weekDayOvertimeList(person, week);
       html+=`<tr><td class="label">${escapeHtml(person.name)}</td>`;
@@ -2246,7 +2258,7 @@ async function buildMonthWorkbook(month){
     week.forEach((d,i)=>styleCell(ws.getCell(row,3+i),{value:d.getDate(),bg:COLORS.daynum,size:10}));
     styleCell(ws.getCell(row,10),{value:"TOT ORE STRAO",bg:COLORS.header,size:10});
     ws.getRow(row).height=15; row++;
-    peopleForMonth(getYear(), month).forEach((person)=>{
+    peopleForWeek(week, getYear(), month).forEach((person)=>{
       const dayOts=weekDayOvertimeList(person, week);
       styleCell(ws.getCell(row,1),{value:person.name,bg:COLORS.white,size:8});
       styleCell(ws.getCell(row,2),{value:person.store||"",bg:COLORS.white,size:10});
@@ -2426,7 +2438,7 @@ function writeBoardMonthSheet(wb, year, month, storeLabel){
     // nessuna intestazione su Q (come campione)
     row++;
 
-    people.forEach((person)=>{
+    peopleForWeek(week, year, month).forEach((person)=>{
       const dayOts=weekDayOvertimeList(person, week);
       const straoAddrs=[];
       styleBoardCell(ws.getCell(row,2),{
