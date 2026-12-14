@@ -18,7 +18,7 @@ Requisiti rete: la VPN deve lasciare passare Google/Firebase (di solito già ok 
 4. Nel progetto:
    - **Authentication** → Sign-in method → abilita **Email/Password**
    - **Firestore Database** → crea database (produzione), region es. `europe-west1`
-   - **Authentication** → Settings → **Authorized domains** → aggiungi `mbrp95.github.io` (vale per `PianificatoreTurni-v2` e gli altri path Pages sullo stesso dominio)
+   - **Authentication** → Settings → **Authorized domains** → aggiungi `mbrp95.github.io` (vale per `PianificatoreTurni` e gli altri path Pages sullo stesso dominio)
 5. **Project settings** → Your apps → Web app → copia la config
 
 ## 2. Config nel repo
@@ -51,22 +51,15 @@ Hosting su GitHub Pages è già sufficiente; il deploy `hosting` Firebase è opz
 
 ## 4. Primo admin
 
-1. https://mbrp95.github.io/PianificatoreTurni-v2/bootstrap-admin.html  
-2. Password ≥ 10 caratteri → crea `admin`  
-3. Login: https://mbrp95.github.io/PianificatoreTurni-v2/
+Sul progetto Firebase in uso il primo admin **esiste già** (`settings/initialized` è presente). Non cancellare quel documento da queste istruzioni.
 
-Se avevi già provato il bootstrap **prima** di pubblicare le rules e aveva fallito, ripeti il bootstrap dopo il Publish.
+Le pagine pubbliche `bootstrap-admin.html` e `diagnostics.html` **non** sono in questo repository e **non** sono servite da GitHub Pages. Il login è:
 
-### Stato incoerente (bootstrap “già eseguito” ma Auth vuota)
+https://mbrp95.github.io/PianificatoreTurni/
 
-Succede se `settings/initialized` esiste in Firestore ma in Authentication non ci sono utenti.
+La funzione di bootstrap resta in `js/auth.js` (`TurniAuth.bootstrapAdmin`) e le regole la consentono solo mentre `settings/initialized` non esiste. Non riaprire quella procedura da una pagina pubblica.
 
-1. Firebase Console → **Firestore → Data**
-2. Elimina `settings/initialized`
-3. Se presenti, elimina anche documenti orfani in `users`, `loginKeys`, `staffSecrets`
-4. Riapri `bootstrap-admin.html` e crea di nuovo l’admin
-
-Caso inverso (Auth ha `admin@pianificatore.invalid` ma Firestore è vuoto): elimina quell’utente in Authentication → Users, poi bootstrap.
+Un eventuale recupero (Auth e Firestore disallineati) si fa solo dalla Firebase Console, non da GitHub Pages. Non è un passo di questo README.
 
 ## 5. Negozi
 

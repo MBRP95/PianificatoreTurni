@@ -273,7 +273,7 @@
           profileSnap = await api.getDoc(api.doc(api.db, "users", credential.user.uid));
         } catch (e2) {
           throw new Error(
-            "Auth ok ma lettura users negata (sessione interrotta a metà login). Hard refresh e riprova; se persiste apri diagnostics.html."
+            "Auth ok ma lettura users negata (sessione interrotta a metà login). Hard refresh e riprova."
           );
         }
       } else {
