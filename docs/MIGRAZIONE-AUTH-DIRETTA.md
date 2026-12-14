@@ -57,6 +57,6 @@ Dopo aver impostato la password in Console, da admin UI il reset in modalità `c
 
 ## Verifica post-migrazione
 
-- `diagnostics.html`: login OK; get `loginKeys` negato
+- Login OK; unauthenticated `loginKeys` get denied
 - Nessun documento nuovo in `loginKeys`
 - Login store A non vede archivi store B
