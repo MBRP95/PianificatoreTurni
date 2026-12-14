@@ -175,7 +175,7 @@ def slug_id(name: str, i: int) -> str:
 def main() -> int:
     if not GIALLO.exists() or not ROSSO.exists():
         print(
-            "Questo script non è eseguibile in PianificatoreTurni-v2: "
+            "Questo script non è eseguibile in PianificatoreTurni: "
             "samples/ non è incluso (file personali esclusi dalla copia).",
             file=sys.stderr,
         )
