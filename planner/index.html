@@ -1822,13 +1822,13 @@ function balancesFor(person, month){
   const matured=cumulativeMatured(person, month);
   const prev=month>1?maturedThrough(person, month-1):{ferie:0,par:0};
   const god=cumulativeGoduto(person, month);
-  // Un solo ROUND finale su maturato/goduto/saldo (come ratei in busta)
+  // Visualizzazione ROUND(…,3); saldo da valori a piena precisione poi un solo ROUND
   const ferieMaturato=round3(matured.ferie);
   const parMaturato=round3(matured.par);
   const ferieGoduto=round3(god.ferie);
   const parGoduto=round3(god.par);
-  const ferieSaldo=round3((Number(person.ferieRes)||0) + ferieMaturato - ferieGoduto);
-  const parSaldo=round3((Number(person.parRes)||0) + parMaturato - parGoduto);
+  const ferieSaldo=round3((Number(person.ferieRes)||0) + (Number(matured.ferie)||0) - (Number(god.ferie)||0));
+  const parSaldo=round3((Number(person.parRes)||0) + (Number(matured.par)||0) - (Number(god.par)||0));
   const prevF=round3(prev.ferie), prevP=round3(prev.par);
   const anyManual=matured.ferieMode==="manuale"||matured.parMode==="manuale"||god.ferieMode==="manuale"||god.parMode==="manuale";
   const mode = anyManual ? "manuale" : (matured.mode||"auto");
