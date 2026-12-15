@@ -23,7 +23,7 @@ This public repository is a single initial tree of the application files. It doe
 Verified in `planner/index.html` and the online login:
 
 - Monthly shift grid with working hours, rest (`RIPOSO`), public holidays, leave (`FERIE`), overtime (`straordinario`) and other absence marks used by the planner (leave of absence, study leave, sickness).
-- Annual leave and PAR view, and a month-by-month balance of matured, taken and remaining days and hours.
+- Annual leave and PTO view, and a month-by-month balance of matured, taken and remaining days and hours.
 - Excel export for the month (HR), the year, the annual leave plan, and hours worked per day.
 - Employee records for the store.
 - Offline open and save through a local folder.
