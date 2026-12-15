@@ -372,7 +372,7 @@ html.cloud-boot #btnNewYear{display:none!important}
         <li>ferie: 0,61538 ore per giorno retribuito</li>
         <li>PAR: 0,4 ore per giorno retribuito</li>
       </ul>
-      <span style="display:block;margin-top:6px">Part-time: maturazione × (ore settimanali / 40). FERIE e max PAR giornaliero = ore/sett ÷ 5 (es. 20h → 4h).</span>
+      <span style="display:block;margin-top:6px">Non maturano: <b>RIPOSO</b> e <b>FESTIVO</b> (festività ufficiali). Part-time: maturazione × (ore settimanali / 40). FERIE e max PAR giornaliero = ore/sett ÷ 5.</span>
     </div>
   </section>
 
@@ -1509,12 +1509,13 @@ function isMonthFullyCompiled(personId, month){
 }
 
 /**
- * Giorni che maturano nel mese (allineato a CCNL Telco / prassi):
+ * Giorni che maturano nel mese (allineato a busta Randstad / prassi store):
  * - RIPOSO (L) → non matura nulla
+ * - FESTIVO / festività ufficiale (anche vuota o “riposo sul festivo”) → non matura
  * - MALATTIA → matura ferie e PAR (comporto retribuito)
  * - CONGEDO → matura solo ferie (non PAR)
  * - ALLATTAMENTO → matura ferie e PAR; le ore non scalano il goduto PAR
- * - resto (lavoro, FERIE, PAR, FESTIVO, fuori sede, vuoto…) → matura ferie e PAR
+ * - resto (lavoro, FERIE, PAR, fuori sede, …) → matura ferie e PAR
  */
 function monthAccrualDayCounts(person, month){
   const year=getYear();
@@ -1524,11 +1525,10 @@ function monthAccrualDayCounts(person, month){
     const ds=`${year}-${pad(month)}-${pad(d)}`;
     if(!personActiveOn(person, ds)) continue;
     const e=getEntry(person.id, ds);
-    if(e.kind==="RIPOSO"){
-      // Riposo su festività ufficiale: non è un libero, matura come gli altri giorni retribuiti
-      if(isHoliday(ds, person.store)){ ferieDays++; parDays++; continue; }
-      liberi++; continue;
-    }
+    if(e.kind==="RIPOSO"){ liberi++; continue; }
+    // Festività ufficiale senza turno/assenza “reale”: non matura (allineato ratei busta Randstad)
+    if(e.kind==="FESTIVO") continue;
+    if(isHoliday(ds, person.store) && !e.work && !e.par && !e.allatt && !e.kind) continue;
     ferieDays++;
     if(e.kind==="CONGEDO"){ congedi++; continue; }
     parDays++;
