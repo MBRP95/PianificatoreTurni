@@ -75,6 +75,21 @@ table.turni th.ot,table.turni td.ot-val{min-width:78px;background:#f4f6f8;font-w
 .num{text-align:right!important;font-variant-numeric:tabular-nums}
 .neg{color:var(--neg);font-weight:700}
 .pos{color:var(--pos)}
+#appToast{
+  position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(120%);
+  z-index:120;max-width:min(920px,calc(100vw - 24px));
+  background:#fff;border:1px solid #f0b4b8;border-left:4px solid var(--neg);
+  color:var(--ink);box-shadow:var(--shadow);border-radius:10px;
+  padding:12px 14px 12px 16px;display:flex;gap:12px;align-items:flex-start;
+  font-size:.9rem;line-height:1.4;opacity:0;pointer-events:none;
+  transition:transform .22s ease,opacity .22s ease;
+}
+#appToast.open{transform:translateX(-50%) translateY(0);opacity:1;pointer-events:auto}
+#appToast .toast-msg{flex:1;min-width:0}
+#appToast .toast-msg strong{color:var(--neg)}
+#appToast button.toast-x{
+  border:0;background:transparent;color:var(--muted);padding:0 2px;font-size:1.1rem;line-height:1;cursor:pointer
+}
 .people-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px;background:#fff}
 table.people{width:max-content;min-width:1080px;border-collapse:separate;border-spacing:0}
 .people th{white-space:normal;line-height:1.25;vertical-align:bottom;padding:10px 12px;max-width:140px}
@@ -387,6 +402,7 @@ html.cloud-boot #btnNewYear{display:none!important}
 
 <div id="cellMenu" role="menu"></div>
 <div id="modalBack"><div id="modal"></div></div>
+<div id="appToast" role="status" aria-live="polite"><div class="toast-msg"></div><button type="button" class="toast-x" aria-label="Chiudi">×</button></div>
 <button type="button" id="btnHoursExport" title="Esporta Excel: riga 1 nomi risorse, poi ore lavorate per giorno (mese aperto)">Export ore/giorno</button>
 
 <script src="../vendor/exceljs.min.js"></script>
@@ -1942,6 +1958,45 @@ function balancesFor(person, month){
   };
 }
 
+let _toastTimer=null;
+function hideAppToast(){
+  const el=document.getElementById("appToast");
+  if(el) el.classList.remove("open");
+  if(_toastTimer){ clearTimeout(_toastTimer); _toastTimer=null; }
+}
+/** Avviso non bloccante (toast). */
+function showAppToast(message, opts={}){
+  const el=document.getElementById("appToast");
+  if(!el) return;
+  const msg=el.querySelector(".toast-msg");
+  if(msg) msg.innerHTML=message;
+  el.classList.add("open");
+  if(_toastTimer) clearTimeout(_toastTimer);
+  const ms=opts.durationMs!=null?opts.durationMs:8000;
+  _toastTimer=setTimeout(hideAppToast, ms);
+}
+/** Controlla saldo−mat.mese su tutti i mesi; avviso non bloccante se negativo. */
+function warnIfSaldoMinusMatNegative(personId){
+  const person=personById(personId);
+  if(!person) return;
+  const bad=[];
+  for(let m=1;m<=12;m++){
+    const b=balancesFor(person, m);
+    if(b.ferieDelta < -1e-9) bad.push(`<strong>F</strong> ${MONTHS[m-1]} (${fmt(b.ferieDelta)})`);
+    if(b.parDelta < -1e-9) bad.push(`<strong>PAR</strong> ${MONTHS[m-1]} (${fmt(b.parDelta)})`);
+  }
+  if(!bad.length) return;
+  showAppToast(
+    `<strong>${escapeHtml(person.name)}</strong>: saldo−mat.mese negativo — ${bad.join("; ")}. `+
+    `La compilazione resta salvata: verifica ferie/PAR goduti o il maturato.`
+  );
+}
+function saveLeaveChange(personId){
+  saveState();
+  renderAll();
+  warnIfSaldoMinusMatNegative(personId);
+}
+
 
 /* ---- UI ---- */
 function closeMenu(){ document.getElementById("cellMenu").classList.remove("open"); menuCtx=null; }
@@ -1988,8 +2043,11 @@ function onMenuAction(btn){
   if(act==="clear"){ setEntry(personId, ds, emptyEntry()); saveState(); renderAll(); return; }
   if(act==="kind"){
     // exclusive full-day kinds replace work/par/allatt (nota resta)
-    setEntry(personId, ds, { work:null, par:null, allatt:null, kind:btn.dataset.kind, straordinario:null });
-    saveState(); renderAll(); return;
+    const kind=btn.dataset.kind;
+    setEntry(personId, ds, { work:null, par:null, allatt:null, kind, straordinario:null });
+    if(kind==="FERIE") saveLeaveChange(personId);
+    else { saveState(); renderAll(); }
+    return;
   }
   if(act==="work"){ openWorkModal(personId, ds); return; }
   if(act==="par"){ openParModal(personId, ds); return; }
@@ -2087,7 +2145,7 @@ function openParModal(personId, ds){
       if(!par||par<=0){ err.textContent="Inserisci le ore"; return; }
       if(par + entryWorkHours(e) + entryAllattHours(e) > dayH+1e-9){ err.textContent=`Totale > ${fmt(dayH)}h`; return; }
       setEntry(personId, ds, { work:e.work, par, allatt:e.allatt, kind:null, straordinario:null });
-      closeModal(); saveState(); renderAll();
+      closeModal(); saveLeaveChange(personId);
     };
   });
 }
@@ -2393,7 +2451,7 @@ function openPianoParPrompt(personId, ds){
       if(!par||par<=0){ err.textContent="Inserisci le ore"; return; }
       if(par>dayH+1e-9){ err.textContent=`Max ${fmt(dayH)}h`; return; }
       applyPianoPar(personId, ds, par);
-      closeModal(); saveState(); renderAll();
+      closeModal(); saveLeaveChange(personId);
     };
     document.getElementById("mPar").focus();
   });
@@ -2422,7 +2480,7 @@ function openPianoCellMenu(personId, ds, x, y){
     btn.addEventListener("click", ()=>{
       const act=btn.dataset.act;
       closeMenu();
-      if(act==="piano-f"){ applyPianoFerie(personId, ds); saveState(); renderAll(); return; }
+      if(act==="piano-f"){ applyPianoFerie(personId, ds); saveLeaveChange(personId); return; }
       if(act==="piano-l"){ applyPianoLibero(personId, ds); saveState(); renderAll(); return; }
       if(act==="piano-par"){ openPianoParPrompt(personId, ds); return; }
       if(act==="piano-clear"){ clearPianoFeriePar(personId, ds); saveState(); renderAll(); }
@@ -2444,7 +2502,7 @@ function commitPianoCellInput(td){
   }
   if(raw==="F" || raw==="FERIE"){
     applyPianoFerie(personId, ds);
-    saveState(); renderAll();
+    saveLeaveChange(personId);
     return;
   }
   if(raw==="L" || raw==="LIB" || raw==="LIBERO" || raw==="RIPOSO"){
@@ -2455,7 +2513,7 @@ function commitPianoCellInput(td){
   const n=Number(raw);
   if(Number.isFinite(n) && n>0){
     if(!applyPianoPar(personId, ds, n)){ renderAll(); return; }
-    saveState(); renderAll();
+    saveLeaveChange(personId);
     return;
   }
   renderAll();
@@ -2531,7 +2589,7 @@ function renderPianoFerie(){
         if(ev.key==="f"||ev.key==="F"){
           ev.preventDefault();
           applyPianoFerie(td.dataset.person, td.dataset.date);
-          saveState(); renderAll();
+          saveLeaveChange(td.dataset.person);
         }else if(ev.key==="l"||ev.key==="L"){
           ev.preventDefault();
           applyPianoLibero(td.dataset.person, td.dataset.date);
@@ -4080,6 +4138,7 @@ function init(){
     if(!e.target.closest("#cellMenu") && !e.target.closest("td.cell") && !e.target.closest("td.piano-day")) closeMenu();
   });
   document.getElementById("modalBack").addEventListener("click",(e)=>{ if(e.target.id==="modalBack") closeModal(); });
+  document.querySelector("#appToast .toast-x")?.addEventListener("click", hideAppToast);
   bindAllPinchPanes();
 
   const boot=async()=>{
