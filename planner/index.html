@@ -664,6 +664,17 @@ function accrualHours(days, dayRate, personRatio){
   return round3((Number(days)||0) * dayRate * (Number(personRatio)||0));
 }
 function fmt(n){ if(n==null||Number.isNaN(n)) return "—"; return round3(n).toLocaleString("it-IT",{maximumFractionDigits:3,minimumFractionDigits:3}); }
+/** STRAO: al massimo 1 cifra dopo la virgola (3 → "3", 0.5 → "0,5"). */
+function round1(n){
+  n=Number(n);
+  if(!Number.isFinite(n)) return 0;
+  const s=n<0?-1:1;
+  return s*Math.round(Math.abs(n)*10)/10;
+}
+function fmtStrao(n){
+  if(n==null||Number.isNaN(n)) return "";
+  return round1(n).toLocaleString("it-IT",{maximumFractionDigits:1,minimumFractionDigits:0});
+}
 function escapeHtml(s){ return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
 function isHoliday(ds, store){ return getHolidays(store).has(ds); }
 function peopleSorted(){
@@ -881,7 +892,7 @@ function formatCellHtml(e, dayOt, ds, store){
   }
   // dayOt calcolato sul contratto giornaliero: non ripescare lo straordinario salvato in cella
   const ot=Number(dayOt)||0;
-  if(ot>0) lines.push(`<span class="strao">STRAO ${fmt(ot)}</span>`);
+  if(ot>0) lines.push(`<span class="strao">STRAO ${fmtStrao(ot)}</span>`);
   if(e.note) lines.push(`<span class="cell-note">${escapeHtml(e.note)}</span>`);
   return lines.join("<br>") || "";
 }
@@ -2153,7 +2164,7 @@ function renderTurni(){
         const noteOnly=!!(e.note && !e.work && !e.par && !e.allatt && !e.kind);
         html+=`<td class="cell ${inMonth?"":"out"}${noteOnly?" note-only":""}" data-person="${person.id}" data-date="${ds}" data-inmonth="${inMonth?1:0}" style="background:#${bg}">${formatCellHtml(e, dayOts[di]||0, ds, person.store)}</td>`;
       });
-      html+=`<td class="ot-val">${ot?fmt(ot):""}</td></tr>`;
+      html+=`<td class="ot-val">${ot?fmtStrao(ot):""}</td></tr>`;
     });
     html+=`</table></div>`;
   });
@@ -2709,7 +2720,7 @@ async function buildMonthWorkbook(month){
         const e=getEntry(person.id,ds);
         let txt=exportEntryText(e);
         const dayOt=dayOts[i]||0;
-        if(dayOt>0 && !/STRAO/i.test(txt||"")) txt=(txt?txt+"\n":"")+`STRAO ${fmt(dayOt)}`;
+        if(dayOt>0 && !/STRAO/i.test(txt||"")) txt=(txt?txt+"\n":"")+`STRAO ${fmtStrao(dayOt)}`;
         // celle turno: solo testo/bordi, nessun colore (come file HR)
         styleCell(ws.getCell(row,3+i),{value:txt||"",size:11});
       });
@@ -2999,14 +3010,15 @@ function writeBoardMonthSheet(wb, year, month, storeLabel){
         styleBoardCell(dayCell,{value:txt||"",bg:st.bg,color:st.color,size:st.size||11});
         const ot=dayOts[i]||0;
         styleBoardCell(straoCell,{
-          value:ot>0?round3(ot):0,
+          value:ot>0?round1(ot):0,
           bg:"FFFFFF", size:8, wrap:false
         });
+        if(ot>0) straoCell.numFmt="0.0";
       });
-      // Tot strao settimana (somma colonne Strao), numFmt 0
+      // Tot strao settimana (somma colonne Strao), max 1 decimale
       const totCell=ws.getCell(row,17);
       totCell.value={formula:straoAddrs.join("+")};
-      totCell.numFmt="0";
+      totCell.numFmt="0.0";
       styleBoardCell(totCell,{bg:"FFFFFF",size:8,wrap:false});
       row++;
     });
