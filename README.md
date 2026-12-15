@@ -67,7 +67,11 @@ These are the technologies in the repository, not a personal skill list:
 
 ## Screenshots
 
-The manual screenshots use a fictional Demo Store. They are not a live roster.
+Public login page:
+
+![Pianificatore Turni public login](screenshots/01-login-home.png)
+
+The manual screenshots below use a fictional Demo Store. They are not a live roster.
 
 ![November schedule with fictional names](manuale/shots/03-turni.png)
 
