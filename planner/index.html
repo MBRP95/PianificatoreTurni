@@ -504,6 +504,18 @@ function ensureSeedBalances(st){
     months["10"]={ ferie: nextF, par: nextP };
     changed=true;
   }
+  // Residuo AP: 71,966 stampato in busta non ricompone il saldo 42,431 con maturato 146,464.
+  // Con 71,967 la catena automatica coincide: 71,967+146,464−176=42,431 (e PAR resta 44,411).
+  if(Array.isArray(st.people)){
+    for(const person of st.people){
+      if(!person || Number(person.ferieRes)!==71.966) continue;
+      const oct=(st.maturato[person.id]||{})["10"];
+      const octF=oct==null?NaN:Number(oct.ferie);
+      if(!(octF===133.541 || octF===133.5401 || octF===133.54 || octF===133.540)) continue;
+      person.ferieRes=71.967;
+      changed=true;
+    }
+  }
   for(const [pid, months] of Object.entries(SEED_MATURATO)){
     if(!st.maturato[pid]) st.maturato[pid]={};
     for(const [m, vals] of Object.entries(months)){
@@ -579,7 +591,7 @@ function resolvePersonName(name){
 
 
 const DEFAULT_PEOPLE = [
-  { id:"p1", name:"GIULIA FERRARI", store:"MODENA", hoursWeek:40, startDate:"2026-01-01", ferieRes:71.966, parRes:103.709 },
+  { id:"p1", name:"GIULIA FERRARI", store:"MODENA", hoursWeek:40, startDate:"2026-01-01", ferieRes:71.967, parRes:103.709 },
   { id:"p2", name:"CHIARA ROMANO", store:"MODENA", hoursWeek:40, startDate:"2026-01-01", ferieRes:0, parRes:0 },
   { id:"p3", name:"MARTINA RICCI", store:"MODENA", hoursWeek:40, startDate:"2026-01-01", ferieRes:24.888, parRes:13.906 },
   { id:"p4", name:"ANDREA ESPOSITO", store:"MODENA", hoursWeek:40, startDate:"2026-01-01", ferieRes:29.308, parRes:36.852 }
