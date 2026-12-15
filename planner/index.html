@@ -361,7 +361,7 @@ html.cloud-boot #btnNewYear{display:none!important}
     <div class="toolbar" style="justify-content:space-between;margin-bottom:8px">
       <h2 style="margin:0">Piano ferie / PAR — vista annuale</h2>
       <div class="actions">
-        <button class="primary" type="button" id="btnExportPiano" title="Excel annuale: un solo foglio con tutti i mesi (F / L / ore PAR)">Esporta Excel</button>
+        <button class="primary" type="button" id="btnExportPiano" title="Excel annuale: foglio mesi + foglio residui">Esporta Excel</button>
       </div>
     </div>
     <p class="hint">Clic su un giorno: <b>F</b> ferie, <b>L</b> libero, oppure ore <b>PAR</b>. Sync con i turni mensili. Stessi colori della griglia turni.</p>
@@ -2891,6 +2891,54 @@ async function buildPianoFerieWorkbook(){
     }
     // Riga vuota di separazione tra mesi
     if(month<12) row++;
+  }
+
+  // Secondo tab: residui ingresso + saldi fine anno
+  const wsRes=wb.addWorksheet("Residui",{
+    pageSetup:{orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0}
+  });
+  const resHeaders=[
+    "Risorsa","Store","Ore/sett",
+    "Res. F ingresso (h)","Res. PAR ingresso (h)",
+    "F maturato anno (h)","F goduto anno (h)","F goduto anno (gg)","Saldo F fine anno (h)",
+    "PAR maturato anno (h)","PAR goduto anno (h)","Saldo PAR fine anno (h)"
+  ];
+  const resWidths=[28,12,10,16,16,16,16,14,16,16,16,16];
+  resHeaders.forEach((h,i)=>{
+    wsRes.getColumn(i+1).width=resWidths[i]||12;
+    styleCell(wsRes.getCell(1,i+1),{value:h,bg:headBg,bold:true,size:8});
+  });
+  wsRes.getRow(1).height=28;
+  let r=2;
+  for(const p of peopleSorted().filter(x=>personActiveInYear(x))){
+    const b=balancesFor(p,12);
+    const vals=[
+      p.name,
+      p.store||"",
+      Number(p.hoursWeek)||null,
+      round3(Number(p.ferieRes)||0),
+      round3(Number(p.parRes)||0),
+      b.ferieMaturato,
+      b.ferieGoduto,
+      round3(b.ferieGoduto/8),
+      b.ferieSaldo,
+      b.parMaturato,
+      b.parGoduto,
+      b.parSaldo
+    ];
+    vals.forEach((v,i)=>{
+      const cell=wsRes.getCell(r,i+1);
+      styleCell(cell,{value:v===""?null:v,bg:COLORS.white,size:9});
+      if(i===0 || i===1) cell.alignment={horizontal:"left",vertical:"middle",wrapText:false};
+      if((i===8 || i===11) && typeof v==="number"){
+        cell.font={name:"Calibri",size:9,bold:v<0,color:{argb:v<0?"FFBA0517":"FF2E844A"}};
+      }
+    });
+    wsRes.getRow(r).height=16;
+    r++;
+  }
+  if(r===2){
+    styleCell(wsRes.getCell(2,1),{value:"(nessuna risorsa attiva)",bg:COLORS.white,size:9});
   }
   return wb;
 }
