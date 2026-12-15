@@ -364,7 +364,7 @@ html.cloud-boot #btnNewYear{display:none!important}
         <button class="primary" type="button" id="btnExportPiano" title="Excel annuale: foglio mesi + foglio residui">Esporta Excel</button>
       </div>
     </div>
-    <p class="hint">Clic su un giorno: <b>F</b> ferie, <b>L</b> libero, oppure ore <b>PAR</b>. Sync con i turni mensili. Stessi colori della griglia turni.</p>
+    <p class="hint">Clic su un giorno: <b>F</b> ferie, <b>L</b> libero, oppure ore <b>PAR</b>.</p>
     <div class="pinch-pane" data-pinch-key="piano" id="pianoPinchPane">
       <div class="pinch-surface" data-pinch-surface>
         <div id="pianoYear" class="piano-wrap"></div>
@@ -384,10 +384,9 @@ html.cloud-boot #btnNewYear{display:none!important}
     <div class="hint" style="margin-top:14px">
       <b>Per ogni giorno utile (full-time 40h, base 260 gg):</b>
       <ul style="margin:6px 0 0;padding-left:18px">
-        <li>ferie: ROUND(giorni × 160/260, 3) — come Excel/busta</li>
+        <li>ferie: ROUND(giorni × 160/260, 3)</li>
         <li>PAR: ROUND(giorni × 104/260, 3)</li>
       </ul>
-      <span style="display:block;margin-top:6px">Non maturano: <b>RIPOSO</b> e <b>FESTIVO</b>. Part-time × (ore/sett ÷ 40). Arrotondamento solo sull’incremento mensile e sul saldo finale.</span>
     </div>
   </section>
 
@@ -1994,7 +1993,7 @@ function warnIfSaldoMinusMatNegative(personId){
   const lines=bad.map(t=>`• ${t}`).join("<br>");
   showAppToast(
     `<strong>Attenzione — ${escapeHtml(person.name)}</strong><br>${lines}<br>`+
-    `Verificare i goduti o il maturato. La compilazione resta salvata.`,
+    `Verificare i goduti o il maturato.`,
     {durationMs:12000}
   );
 }
