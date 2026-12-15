@@ -1,6 +1,6 @@
 # Pianificatore Turni
 
-A store planner for shifts, rest days, overtime, holidays, leave and PAR, with Excel reporting. It can run from a folder on the computer, or online with a store login.
+A store planner for shifts, rest days, overtime, holidays, leave and PTO, with Excel reporting. It can run from a folder on the computer, or online with a store login.
 
 The interface is in Italian because that is the working language of the stores that use it.
 
