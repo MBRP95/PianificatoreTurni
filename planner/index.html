@@ -1982,13 +1982,20 @@ function warnIfSaldoMinusMatNegative(personId){
   const bad=[];
   for(let m=1;m<=12;m++){
     const b=balancesFor(person, m);
-    if(b.ferieDelta < -1e-9) bad.push(`<strong>F</strong> ${MONTHS[m-1]} (${fmt(b.ferieDelta)})`);
-    if(b.parDelta < -1e-9) bad.push(`<strong>PAR</strong> ${MONTHS[m-1]} (${fmt(b.parDelta)})`);
+    const mese=MONTHS[m-1];
+    if(b.ferieDelta < -1e-9){
+      bad.push(`Saldo ferie insufficiente per il mese di <strong>${mese}</strong> di <strong>${fmt(Math.abs(b.ferieDelta))}</strong> ore`);
+    }
+    if(b.parDelta < -1e-9){
+      bad.push(`Saldo PAR insufficiente per il mese di <strong>${mese}</strong> di <strong>${fmt(Math.abs(b.parDelta))}</strong> ore`);
+    }
   }
   if(!bad.length) return;
+  const lines=bad.map(t=>`• ${t}`).join("<br>");
   showAppToast(
-    `<strong>${escapeHtml(person.name)}</strong>: saldo−mat.mese negativo — ${bad.join("; ")}. `+
-    `La compilazione resta salvata: verifica ferie/PAR goduti o il maturato.`
+    `<strong>Attenzione — ${escapeHtml(person.name)}</strong><br>${lines}<br>`+
+    `Verificare i goduti o il maturato. La compilazione resta salvata.`,
+    {durationMs:12000}
   );
 }
 function saveLeaveChange(personId){
