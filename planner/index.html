@@ -346,7 +346,7 @@ html.cloud-boot #btnNewYear{display:none!important}
     <div class="toolbar" style="justify-content:space-between;margin-bottom:8px">
       <h2 style="margin:0">Piano ferie / PAR — vista annuale</h2>
       <div class="actions">
-        <button class="primary" type="button" id="btnExportPiano" title="Excel annuale: un foglio per mese con F / L / ore PAR">Esporta Excel</button>
+        <button class="primary" type="button" id="btnExportPiano" title="Excel annuale: un solo foglio con tutti i mesi (F / L / ore PAR)">Esporta Excel</button>
       </div>
     </div>
     <p class="hint">Clic su un giorno: <b>F</b> ferie, <b>L</b> libero, oppure ore <b>PAR</b>. Sync con i turni mensili. Stessi colori della griglia turni.</p>
@@ -2755,77 +2755,84 @@ async function downloadWorkbook(wb, filename){
   }, 1500);
   return buf;
 }
-/** Excel Piano ferie: un foglio/mese, giorni 1–31, F/L/ore PAR + totali (stessi colori UI). */
+/** Excel Piano ferie: un solo foglio con tutti i mesi in sequenza (F/L/ore PAR + totali). */
 async function buildPianoFerieWorkbook(){
   if(typeof ExcelJS==="undefined") throw new Error("ExcelJS non caricato");
   const wb=new ExcelJS.Workbook();
   const year=getYear();
   const sunBg="FFB3B3";
   const headBg="DFE3EC";
+  const ws=wb.addWorksheet(`Piano ferie ${year}`,{
+    pageSetup:{orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0}
+  });
+  ws.getColumn(1).width=28;
+  for(let c=2;c<=32;c++) ws.getColumn(c).width=3.2;
+  ws.getColumn(33).width=12;
+  ws.getColumn(34).width=12;
+
+  let row=1;
   for(let month=1; month<=12; month++){
     const dim=daysInMonth(year, month);
     const people=peopleForMonth(year, month);
-    const ws=wb.addWorksheet(MONTHS_UPPER[month-1],{
-      pageSetup:{orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0}
-    });
-    ws.getColumn(1).width=28;
-    for(let c=2;c<=32;c++) ws.getColumn(c).width=3.2;
-    ws.getColumn(33).width=12;
-    ws.getColumn(34).width=12;
+    const headerRow=row;
+    const dayRow=row+1;
 
     // Riga gruppi
-    styleCell(ws.getCell(1,1),{value:"MESE",bg:headBg,bold:true,size:9});
-    ws.mergeCells(1,2,1,32);
-    styleCell(ws.getCell(1,2),{value:"GIORNI",bg:headBg,bold:true,size:9});
-    styleCell(ws.getCell(1,33),{value:"TOTALE FERIE GG",bg:headBg,bold:true,size:8});
-    styleCell(ws.getCell(1,34),{value:"TOTALE PAR HH",bg:headBg,bold:true,size:8});
-    ws.getRow(1).height=18;
+    styleCell(ws.getCell(headerRow,1),{value:"MESE",bg:headBg,bold:true,size:9});
+    ws.mergeCells(headerRow,2,headerRow,32);
+    styleCell(ws.getCell(headerRow,2),{value:"GIORNI",bg:headBg,bold:true,size:9});
+    styleCell(ws.getCell(headerRow,33),{value:"TOTALE FERIE GG",bg:headBg,bold:true,size:8});
+    styleCell(ws.getCell(headerRow,34),{value:"TOTALE PAR HH",bg:headBg,bold:true,size:8});
+    ws.getRow(headerRow).height=18;
 
     // Riga numeri giorno
-    styleCell(ws.getCell(2,1),{value:MONTHS_UPPER[month-1],bg:headBg,bold:true,size:9});
+    styleCell(ws.getCell(dayRow,1),{value:MONTHS_UPPER[month-1],bg:headBg,bold:true,size:9});
     for(let d=1;d<=31;d++){
       if(d>dim){
-        styleCell(ws.getCell(2,1+d),{value:"#",bg:COLORS.daynum,size:8});
+        styleCell(ws.getCell(dayRow,1+d),{value:"#",bg:COLORS.daynum,size:8});
       }else{
         const dt=new Date(year, month-1, d);
         const sun=dt.getDay()===0;
-        styleCell(ws.getCell(2,1+d),{value:d,bg:sun?sunBg:COLORS.daynum,bold:true,size:8});
+        styleCell(ws.getCell(dayRow,1+d),{value:d,bg:sun?sunBg:COLORS.daynum,bold:true,size:8});
       }
     }
-    styleCell(ws.getCell(2,33),{value:"",bg:headBg,size:8});
-    styleCell(ws.getCell(2,34),{value:"",bg:headBg,size:8});
-    ws.getRow(2).height=15;
+    styleCell(ws.getCell(dayRow,33),{value:"",bg:headBg,size:8});
+    styleCell(ws.getCell(dayRow,34),{value:"",bg:headBg,size:8});
+    ws.getRow(dayRow).height=15;
 
-    let row=3;
+    row=dayRow+1;
     if(!people.length){
       styleCell(ws.getCell(row,1),{value:"(nessuna risorsa attiva)",bg:COLORS.white,size:9});
       for(let c=2;c<=34;c++) styleCell(ws.getCell(row,c),{value:"",bg:COLORS.white,size:8});
-      continue;
-    }
-    for(const p of people){
-      let totF=0, totP=0;
-      styleCell(ws.getCell(row,1),{value:p.name,bg:COLORS.white,size:9});
-      ws.getCell(row,1).alignment={horizontal:"left",vertical:"middle",wrapText:false};
-      for(let d=1;d<=31;d++){
-        const cell=ws.getCell(row,1+d);
-        if(d>dim){
-          styleCell(cell,{value:"#",bg:"ECEFF4",size:8});
-          continue;
-        }
-        const ds=`${year}-${pad(month)}-${pad(d)}`;
-        const v=pianoCellView(p, ds);
-        totF+=v.ferie;
-        totP=round3(totP+v.par);
-        // PAR numerico in Excel se possibile
-        let val=v.text||"";
-        if(v.par>0 && Number.isFinite(v.par)) val=v.par;
-        styleCell(cell,{value:val===""?null:val,bg:v.bg||COLORS.white,size:9});
-      }
-      styleCell(ws.getCell(row,33),{value:totF||null,bg:COLORS.white,bold:true,size:9});
-      styleCell(ws.getCell(row,34),{value:totP||null,bg:COLORS.white,bold:true,size:9});
-      ws.getRow(row).height=14;
       row++;
+    }else{
+      for(const p of people){
+        let totF=0, totP=0;
+        styleCell(ws.getCell(row,1),{value:p.name,bg:COLORS.white,size:9});
+        ws.getCell(row,1).alignment={horizontal:"left",vertical:"middle",wrapText:false};
+        for(let d=1;d<=31;d++){
+          const cell=ws.getCell(row,1+d);
+          if(d>dim){
+            styleCell(cell,{value:"#",bg:"ECEFF4",size:8});
+            continue;
+          }
+          const ds=`${year}-${pad(month)}-${pad(d)}`;
+          const v=pianoCellView(p, ds);
+          totF+=v.ferie;
+          totP=round3(totP+v.par);
+          // PAR numerico in Excel se possibile
+          let val=v.text||"";
+          if(v.par>0 && Number.isFinite(v.par)) val=v.par;
+          styleCell(cell,{value:val===""?null:val,bg:v.bg||COLORS.white,size:9});
+        }
+        styleCell(ws.getCell(row,33),{value:totF||null,bg:COLORS.white,bold:true,size:9});
+        styleCell(ws.getCell(row,34),{value:totP||null,bg:COLORS.white,bold:true,size:9});
+        ws.getRow(row).height=14;
+        row++;
+      }
     }
+    // Riga vuota di separazione tra mesi
+    if(month<12) row++;
   }
   return wb;
 }
