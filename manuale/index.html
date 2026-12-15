@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Manuale store — Pianificatore Turni</title>
-<link rel="icon" href="../favicon.svg?v=64" type="image/svg+xml">
+<link rel="icon" href="../favicon.svg?v=85" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -47,6 +47,7 @@ nav.toc ol{margin:0;padding-left:1.2rem}
 nav.toc li{margin:6px 0}
 section{margin:0 0 40px;scroll-margin-top:64px}
 section h2{margin:0 0 8px;font-size:1.25rem;color:var(--brand-dark)}
+section h3{font-size:1.05rem;margin:16px 0 6px;color:var(--brand-dark)}
 section p,section li{font-size:.98rem}
 section ul{margin:8px 0 14px;padding-left:1.2rem}
 figure{margin:16px 0 8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;box-shadow:var(--shadow)}
@@ -76,7 +77,7 @@ footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:v
 
 <main>
   <h1>Manuale d’uso — punto vendita</h1>
-  <p class="lead">Guida rapida per l’account del negozio: accesso, turni, ferie/PAR ed export. Le immagini usano dati di esempio (Demo Store).</p>
+  <p class="lead">Guida rapida per l’account del negozio: accesso, turni, piano ferie, calcolo ferie/PAR ed export. Le immagini usano dati di esempio (Demo Store).</p>
   <p class="note">Questo manuale riguarda solo lo <strong>store</strong>. La parte admin (creazione negozi) non è inclusa.<span class="no-print"> Puoi anche <a href="./Pianificatore-Turni-manuale-store.pdf" download>scaricare il PDF</a>.</span></p>
 
   <nav class="toc" aria-label="Indice">
@@ -86,7 +87,9 @@ footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:v
       <li><a href="#home">Home negozio</a></li>
       <li><a href="#turni">Pianificare i turni</a></li>
       <li><a href="#menu">Menu della cella</a></li>
+      <li><a href="#piano">Piano ferie annuale</a></li>
       <li><a href="#ferie">Calcolo ferie e PAR</a></li>
+      <li><a href="#dipendenti">Dipendenti</a></li>
       <li><a href="#export">Export Excel</a></li>
       <li><a href="#password">Password e uscita</a></li>
     </ol>
@@ -111,7 +114,7 @@ footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:v
     <ol class="steps">
       <li>Seleziona l’<strong>Anno</strong> (es. 2026).</li>
       <li>Clicca <strong>Apri pianificatore</strong>.</li>
-      <li>Da qui puoi anche aprire questo manuale, cambiare password o uscire.</li>
+      <li>In alto a destra trovi sempre <strong>Manuale</strong> (questa guida), <strong>Cambia password</strong> e <strong>Esci</strong>.</li>
     </ol>
     <figure>
       <img src="./shots/02-store.png" alt="Home del negozio Demo Store con pulsante Apri pianificatore">
@@ -121,12 +124,13 @@ footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:v
 
   <section id="turni">
     <h2>3. Pianificare i turni</h2>
-    <p>Nel pianificatore hai tre schede: <strong>Turni</strong>, <strong>Calcolo ferie / PAR</strong>, <strong>Dipendenti</strong>.</p>
+    <p>Nel pianificatore hai quattro schede: <strong>Turni</strong>, <strong>Piano ferie</strong>, <strong>Calcolo ferie / PAR</strong>, <strong>Dipendenti</strong>.</p>
     <ul>
       <li>Scegli il <strong>mese</strong> con i pulsanti Gen–Dic.</li>
       <li>La griglia mostra le settimane come nel foglio Turni HR: risorsa, store, giorni, totale straordinari.</li>
       <li>I giorni fuori data inizio/fine della persona risultano disabilitati.</li>
       <li>Una <strong>nota</strong> sotto l’orario serve per testi liberi (es. ritiro documenti), senza cambiare il tipo di turno.</li>
+      <li><strong>STRAO</strong> (straordinario): se le ore lavorate del giorno superano le ore giornaliere di contratto (ore/sett ÷ 5), in cella compare <kbd>STRAO</kbd> con al massimo una cifra dopo la virgola. Il totale settimanale è nella colonna <strong>TOT ORE STRAO</strong>.</li>
     </ul>
     <figure>
       <img src="./shots/03-turni.png" alt="Griglia turni di novembre con dipendenti Demo Store">
@@ -138,7 +142,7 @@ footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:v
     <h2>4. Menu della cella</h2>
     <p>Clicca una cella del giorno per aprire il menu:</p>
     <ul>
-      <li><strong>Ore lavorate</strong> — fascia oraria (es. 9-17, 11.30-19.30).</li>
+      <li><strong>Ore lavorate</strong> — fascia oraria (es. 9-17, 11.30-19.30). Oltre le ore di contratto del giorno genera STRAO.</li>
       <li><strong>PAR</strong> — ore di permesso (entro il tetto giornaliero).</li>
       <li><strong>Allattamento</strong> — ore dedicate (non scalano il goduto PAR).</li>
       <li><strong>Nota</strong> — testo libero sul giorno.</li>
@@ -151,16 +155,47 @@ footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:v
     </figure>
   </section>
 
+  <section id="piano">
+    <h2>5. Piano ferie annuale</h2>
+    <p>La scheda <strong>Piano ferie</strong> mostra tutti i mesi dell’anno in una sola vista (stile foglio HR): per ogni giorno vedi <kbd>F</kbd> (ferie), <kbd>L</kbd> (libero/riposo) oppure le ore <kbd>PAR</kbd>, con gli stessi colori della griglia turni.</p>
+    <ul>
+      <li>Clic su un giorno per impostare ferie, libero o ore PAR (si aggiornano anche i turni del mese).</li>
+      <li>Le ore PAR in griglia e nel totale mensile usano al massimo <strong>una cifra dopo la virgola</strong> (es. 40 o 40,5).</li>
+      <li><strong>Esporta Excel</strong> genera un file annuale con due fogli:
+        <ul>
+          <li><strong>Piano ferie AAAA</strong> — mesi in sequenza con totali ferie (gg) e PAR (h).</li>
+          <li><strong>Residui</strong> — per ogni risorsa attiva: residui in ingresso, maturato e goduto dell’anno, saldi ferie/PAR di fine anno.</li>
+        </ul>
+      </li>
+    </ul>
+  </section>
+
   <section id="ferie">
-    <h2>5. Calcolo ferie e PAR</h2>
+    <h2>6. Calcolo ferie e PAR</h2>
     <p>La scheda <strong>Calcolo ferie / PAR</strong> mostra, mese per mese, maturato, goduto e saldi. I valori con <kbd>A</kbd> sono automatici; con <kbd>M</kbd> sono manuali (clic per passare da uno all’altro).</p>
-    <h3 style="font-size:1.05rem;margin:16px 0 6px;color:var(--brand-dark)">Liberi fittizi</h3>
+
+    <h3>Come matura</h3>
+    <ul>
+      <li>Su base full-time 40h / 260 giorni utili: ferie <code>ROUND(giorni × 160/260, 3)</code>, PAR <code>ROUND(giorni × 104/260, 3)</code> (stesso arrotondamento della busta).</li>
+      <li>Part-time: i giorni utili sono proporzionati a <code>ore/sett ÷ 40</code>.</li>
+      <li><strong>RIPOSO</strong> e <strong>FESTIVO</strong> non maturano ferie né PAR.</li>
+    </ul>
+
+    <h3>Liberi fittizi</h3>
     <ul>
       <li><strong>SI</strong> (automatico) finché il mese <em>non</em> è interamente compilato per quella risorsa: si usa la stima Excel <code>ROUNDUP(giorni / 3,5)</code>.</li>
       <li>Se hai messo solo alcuni giorni di <strong>FERIE</strong> o <strong>PAR</strong>, il mese non è completo → restano liberi fittizi <strong>SI</strong>.</li>
       <li><strong>NO</strong> automatico solo quando <em>ogni</em> giorno in forza ha un turno o un’assenza.</li>
       <li>Puoi <strong>forzare</strong> SI/NO cliccando il pulsante; la <kbd>A</kbd> indica che è ancora automatico. Accanto vedi quanti liberi entrano nel calcolo.</li>
     </ul>
+
+    <h3>Avviso saldo insufficiente</h3>
+    <p>Se dopo una modifica (es. ferie o PAR) il saldo meno il maturato del mese risulta negativo, compare un avviso in basso del tipo:</p>
+    <ul>
+      <li><em>Attenzione — Nome · Saldo ferie insufficiente per il mese di Novembre di X,XXX ore</em></li>
+    </ul>
+    <p>Non blocca il salvataggio: serve a verificare goduti o maturato. In tabella le colonne <strong>F/PAR saldo−mat.mese</strong> evidenziano lo stesso scostamento.</p>
+
     <p>In fondo trovi il <strong>riepilogo annuale</strong> (totali e saldi di fine anno).</p>
     <figure>
       <img src="./shots/05-ferie.png" alt="Tabella ferie con colonna Liberi fittizi SI/NO">
@@ -168,18 +203,31 @@ footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:v
     </figure>
   </section>
 
-  <section id="export">
-    <h2>6. Export Excel</h2>
+  <section id="dipendenti">
+    <h2>7. Dipendenti</h2>
+    <p>Nella scheda <strong>Dipendenti</strong> gestisci l’anagrafica del negozio:</p>
     <ul>
-      <li><strong>Esporta mese Excel (HR)</strong> — foglio stile Turni HR del mese aperto.</li>
+      <li>Nome, store, ore settimanali, date inizio/fine.</li>
+      <li>Residui ferie e PAR di inizio anno (h).</li>
+      <li><strong>Aggiungi dipendente</strong> per inserire una nuova risorsa anche a metà anno (la maturazione parte dalla data inizio).</li>
+    </ul>
+  </section>
+
+  <section id="export">
+    <h2>8. Export Excel</h2>
+    <ul>
+      <li><strong>Esporta mese Excel (HR)</strong> — foglio stile Turni HR del mese aperto (con STRAO).</li>
+      <li><strong>Esporta anno Excel (tabellone)</strong> — tabellone annuale a settimane con colonne giorno e Strao.</li>
+      <li><strong>Esporta Excel</strong> (scheda Piano ferie) — file annuale a due fogli: mesi + <strong>Residui</strong>.</li>
       <li><strong>Export ore/giorno</strong> (pulsante in basso a destra) — ore lavorate per giorno e per risorsa, utile per controlli.</li>
     </ul>
     <p>I file si scaricano sul computer; in uso locale con cartella OneDrive possono anche essere copiati in <code>documenti/</code>.</p>
   </section>
 
   <section id="password">
-    <h2>7. Password e uscita</h2>
+    <h2>9. Password e uscita</h2>
     <ul>
+      <li><strong>Manuale</strong> — nell’header, apre questa guida interattiva in una nuova scheda.</li>
       <li><strong>Cambia password</strong> — dall’header, dopo il login.</li>
       <li><strong>Esci</strong> — chiude la sessione e torna al login.</li>
       <li>Con il pianificatore aperto puoi cambiare anno dalla barra in alto o chiudere il pianificatore per tornare alla home negozio.</li>

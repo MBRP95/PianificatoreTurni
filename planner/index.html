@@ -690,6 +690,8 @@ function fmtStrao(n){
   if(n==null||Number.isNaN(n)) return "";
   return round1(n).toLocaleString("it-IT",{maximumFractionDigits:1,minimumFractionDigits:0});
 }
+/** Ore PAR in griglia/export Piano: 1 cifra dopo la virgola (come STRAO). */
+function fmtParHours(n){ return fmtStrao(n); }
 function escapeHtml(s){ return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
 function isHoliday(ds, store){ return getHolidays(store).has(ds); }
 function peopleSorted(){
@@ -2399,7 +2401,7 @@ function pianoCellView(person, ds){
   if(e.kind==="FERIE"){ text="F"; ferie=1; }
   else if(entryParHours(e)>0){
     const parH=entryParHours(e);
-    text=Number.isInteger(parH)?String(parH):String(parH).replace(".",",");
+    text=fmtParHours(parH);
     par=parH;
   }else if(e.kind==="RIPOSO"){
     text="L";
@@ -2559,7 +2561,7 @@ function renderPianoFerie(){
         }
         const ds=`${year}-${pad(month)}-${pad(d)}`;
         const v=pianoCellView(p, ds);
-        totF+=v.ferie; totP=round3(totP+v.par);
+        totF+=v.ferie; totP=round1(totP+v.par);
         const cls=["piano-day", v.cls, v.editable?"":"inactive"].filter(Boolean).join(" ");
         const style=`background:#${v.bg||COLORS.white}`;
         if(!v.editable){
@@ -2568,7 +2570,7 @@ function renderPianoFerie(){
           cells.push(`<td class="${cls}" tabindex="0" data-person="${p.id}" data-date="${ds}" data-month="${month}" title="${ds}" style="${style}">${escapeHtml(v.text)}</td>`);
         }
       }
-      html+=`<tr><td class="piano-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</td>${cells.join("")}<td class="piano-tot">${totF||""}</td><td class="piano-tot">${totP?fmt(totP):""}</td></tr>`;
+      html+=`<tr><td class="piano-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</td>${cells.join("")}<td class="piano-tot">${totF||""}</td><td class="piano-tot">${totP?fmtParHours(totP):""}</td></tr>`;
     }
     html+=`</tbody></table></div>`;
   }
@@ -2883,14 +2885,16 @@ async function buildPianoFerieWorkbook(){
           const ds=`${year}-${pad(month)}-${pad(d)}`;
           const v=pianoCellView(p, ds);
           totF+=v.ferie;
-          totP=round3(totP+v.par);
-          // PAR numerico in Excel se possibile
+          totP=round1(totP+v.par);
+          // PAR numerico in Excel se possibile (1 decimale)
           let val=v.text||"";
-          if(v.par>0 && Number.isFinite(v.par)) val=v.par;
+          if(v.par>0 && Number.isFinite(v.par)) val=round1(v.par);
           styleCell(cell,{value:val===""?null:val,bg:v.bg||COLORS.white,size:9});
+          if(typeof val==="number") cell.numFmt="0.0";
         }
         styleCell(ws.getCell(row,33),{value:totF||null,bg:COLORS.white,bold:true,size:9});
         styleCell(ws.getCell(row,34),{value:totP||null,bg:COLORS.white,bold:true,size:9});
+        if(totP) ws.getCell(row,34).numFmt="0.0";
         ws.getRow(row).height=14;
         row++;
       }

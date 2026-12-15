@@ -29,9 +29,15 @@ body{margin:0;color:var(--ink);background:var(--bg);min-height:100vh}
 .brand-mark svg{width:18px;height:18px}
 .brand-text strong{display:block;font-size:1rem;font-weight:700;line-height:1.15}
 .brand-text span{display:block;font-size:.75rem;opacity:.78;font-weight:500}
-.header-actions{display:flex;gap:8px}
-.header-actions button{appearance:none;border:1px solid rgba(255,255,255,.28);background:transparent;color:#fff;border-radius:var(--radius);padding:6px 12px;font:inherit;font-size:.875rem;font-weight:600;cursor:pointer}
-.header-actions button:hover{background:rgba(245,224,0,.14);border-color:rgba(245,224,0,.45)}
+.header-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.header-actions button,
+.header-actions a.header-link{
+  appearance:none;border:1px solid rgba(255,255,255,.28);background:transparent;color:#fff;
+  border-radius:var(--radius);padding:6px 12px;font:inherit;font-size:.875rem;font-weight:600;
+  cursor:pointer;text-decoration:none;display:inline-flex;align-items:center
+}
+.header-actions button:hover,
+.header-actions a.header-link:hover{background:rgba(245,224,0,.14);border-color:rgba(245,224,0,.45)}
 main{max-width:1100px;margin:0 auto;padding:24px 16px 48px}
 main.planner-open{max-width:none;padding:8px}
 main.planner-open #storeChrome{display:none}
@@ -124,7 +130,7 @@ th{color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.0
   #plannerBar .actions button{flex:1 1 auto}
   .global-header .wrap{padding:8px 10px;min-height:44px}
   .brand-text strong{font-size:.92rem}
-  .header-actions button{padding:5px 8px;font-size:.78rem}
+  .header-actions button,.header-actions a.header-link{padding:5px 8px;font-size:.78rem}
 }
 iframe#plannerFrame{width:100%;min-height:80vh;border:1px solid var(--line);border-radius:var(--radius);background:#fff}
 main.planner-open iframe#plannerFrame{min-height:calc(100vh - 120px);height:calc(100vh - 120px);border-radius:8px}
@@ -146,6 +152,7 @@ main.planner-open iframe#plannerFrame{min-height:calc(100vh - 120px);height:calc
       </div>
     </div>
     <div class="header-actions">
+      <a id="btnManuale" class="header-link hidden" href="./manuale/" target="_blank" rel="noopener">Manuale</a>
       <button type="button" id="btnChangePw" class="hidden">Cambia password</button>
       <button type="button" id="btnLogout" class="hidden">Esci</button>
     </div>
@@ -290,6 +297,7 @@ async function afterAuth(profile){
   setAuthScreen(false);
   show("btnLogout");
   show("btnChangePw");
+  show("btnManuale");
   $("headerSub").textContent = profile.role === "admin"
     ? "Amministratore"
     : `Negozio · ${profile.shopName || profile.shopId}`;
@@ -528,7 +536,7 @@ function openPlanner(fromBar){
     shopId: currentProfile.shopId || "",
     shopName: currentProfile.shopName || "",
     year: year,
-    v: "85",
+    v: "86",
     _: String(Date.now()),
   });
   frame.src = "./planner/index.html?" + params.toString();
@@ -562,7 +570,7 @@ async function boot(){
   $("btnLogout").addEventListener("click", async ()=>{
     try{ await window.firebaseApi.signOut(window.firebaseApi.auth); }catch(_){}
     currentProfile = null;
-    hide("adminView"); hide("storeView"); hide("btnLogout"); hide("btnChangePw");
+    hide("adminView"); hide("storeView"); hide("btnLogout"); hide("btnChangePw"); hide("btnManuale");
     closePlanner();
     $("headerSub").textContent = "Accesso negozio";
     setAuthScreen(true);
