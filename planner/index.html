@@ -367,12 +367,12 @@ html.cloud-boot #btnNewYear{display:none!important}
       </div>
     </div>
     <div class="hint" style="margin-top:14px">
-      <b>Per ogni giorno utile (full-time 40h):</b>
+      <b>Per ogni giorno utile (full-time 40h, base 260 gg):</b>
       <ul style="margin:6px 0 0;padding-left:18px">
-        <li>ferie: 0,61538 ore per giorno retribuito</li>
-        <li>PAR: 0,4 ore per giorno retribuito</li>
+        <li>ferie: ROUND(giorni × 160/260, 3) — come Excel/busta</li>
+        <li>PAR: ROUND(giorni × 104/260, 3)</li>
       </ul>
-      <span style="display:block;margin-top:6px">Non maturano: <b>RIPOSO</b> e <b>FESTIVO</b> (festività ufficiali). Part-time: maturazione × (ore settimanali / 40). FERIE e max PAR giornaliero = ore/sett ÷ 5.</span>
+      <span style="display:block;margin-top:6px">Non maturano: <b>RIPOSO</b> e <b>FESTIVO</b>. Part-time × (ore/sett ÷ 40). Arrotondamento solo sull’incremento mensile e sul saldo finale.</span>
     </div>
   </section>
 
@@ -401,8 +401,12 @@ const DEFAULT_YEAR = 2026;
 const MONTHS = ["Gennaio","Febbraio","Marzo","Aprile","Maggio","Giugno","Luglio","Agosto","Settembre","Ottobre","Novembre","Dicembre"];
 const MONTHS_UPPER = MONTHS.map(m => m.toUpperCase());
 const WEEKDAYS = ["LUNEDI","MARTEDI","MERCOLEDI","GIOVEDI","VENERDI","SABATO","DOMENICA"];
-const FERIE_DAY_RATE = 0.61538;
-const PAR_DAY_RATE = 0.4;
+/** Ratei annuali full-time su 260 giorni retribuiti (come busta / Excel HR). */
+const ACCRUAL_BASE_DAYS = 260;
+const FERIE_YEAR_HOURS = 160;
+const PAR_YEAR_HOURS = 104;
+const FERIE_DAY_RATE = FERIE_YEAR_HOURS / ACCRUAL_BASE_DAYS; // 160/260
+const PAR_DAY_RATE = PAR_YEAR_HOURS / ACCRUAL_BASE_DAYS;     // 104/260 = 0.4
 const DAY_CAP = 8;
 const LEGACY_CITIES = ["VERONA","BOLOGNA","PADOVA","MILANO","ROMA","GENOVA","MODENA"];
 const FUORI_SEDE = "FUORI SEDE";
@@ -571,8 +575,18 @@ const DEFAULT_PEOPLE = [
 function pad(n){ return String(n).padStart(2,"0"); }
 function iso(d){ if(typeof d==="string") return d; return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
 function daysInMonth(y,m){ return new Date(y,m,0).getDate(); }
-function round3(n){ return Math.round((n+Number.EPSILON)*1000)/1000; }
-function fmt(n){ if(n==null||Number.isNaN(n)) return "—"; return round3(n).toLocaleString("it-IT",{maximumFractionDigits:3}); }
+/** ROUND Excel a 3 decimali (half away from zero) — stesso metodo delle buste. */
+function round3(n){
+  n=Number(n);
+  if(!Number.isFinite(n)) return 0;
+  const s=n<0?-1:1;
+  return s*Math.round(Math.abs(n)*1000)/1000;
+}
+/** Incremento mensile maturato: ROUND(giorni × rateo × part-time, 3). */
+function accrualHours(days, dayRate, personRatio){
+  return round3((Number(days)||0) * dayRate * (Number(personRatio)||0));
+}
+function fmt(n){ if(n==null||Number.isNaN(n)) return "—"; return round3(n).toLocaleString("it-IT",{maximumFractionDigits:3,minimumFractionDigits:0}); }
 function escapeHtml(s){ return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
 function isHoliday(ds, store){ return getHolidays(store).has(ds); }
 function peopleSorted(){
@@ -1610,8 +1624,8 @@ function monthAccrualIncrement(person, month){
     const liberi=fictitiousLiberi(activeDays);
     const days=Math.max(0, activeDays - liberi);
     return {
-      ferie: round3(days * FERIE_DAY_RATE * r),
-      par: round3(days * PAR_DAY_RATE * r),
+      ferie: accrualHours(days, FERIE_DAY_RATE, r),
+      par: accrualHours(days, PAR_DAY_RATE, r),
       ferieDays: days,
       parDays: days,
       liberi,
@@ -1622,8 +1636,8 @@ function monthAccrualIncrement(person, month){
   }
   const c=monthAccrualDayCounts(person, month);
   return {
-    ferie: round3(c.ferieDays * FERIE_DAY_RATE * r),
-    par: round3(c.parDays * PAR_DAY_RATE * r),
+    ferie: accrualHours(c.ferieDays, FERIE_DAY_RATE, r),
+    par: accrualHours(c.parDays, PAR_DAY_RATE, r),
     ferieDays: c.ferieDays,
     parDays: c.parDays,
     liberi: c.liberi,
@@ -1715,9 +1729,11 @@ function cumulativeGoduto(person, month){
   }
   const prev=month>1 ? cumulativeGoduto(person, month-1) : { ferie:0, par:0 };
   const u=usageInMonth(person.id, month);
-  const dayH=ferieHoursPerDay(person);
-  const autoF=round3(prev.ferie + u.ferieDays*dayH);
-  const autoP=round3(prev.par + u.parHours);
+  // Ore/giorno esatte (senza round intermedio); ROUND solo a fine catena in balancesFor
+  const hw=Number(person.hoursWeek);
+  const dayH=(!Number.isFinite(hw)||hw<=0)?DAY_CAP:(hw/5);
+  const autoF=(Number(prev.ferie)||0) + u.ferieDays*dayH;
+  const autoP=(Number(prev.par)||0) + u.parHours;
   const ov=getGodutoOverride(person.id, month);
   const fMan=ov&&ov.ferie!=null;
   const pMan=ov&&ov.par!=null;
@@ -1743,8 +1759,9 @@ function cumulativeMatured(person, month){
   }
   const prev=month>1 ? cumulativeMatured(person, month-1) : { ferie:0, par:0 };
   const inc=monthAccrualIncrement(person, month);
-  const autoF=round3(prev.ferie + inc.ferie);
-  const autoP=round3(prev.par + inc.par);
+  // Somma degli incrementi già ROUND(…,3): niente secondo arrotondamento sul cumulativo
+  const autoF=(Number(prev.ferie)||0) + (Number(inc.ferie)||0);
+  const autoP=(Number(prev.par)||0) + (Number(inc.par)||0);
   const autoMode=inc.fittizi ? "fittizi" : "auto";
   const ov=getMaturatoOverride(person.id, month);
   const fMan=ov&&ov.ferie!=null;
@@ -1805,17 +1822,21 @@ function balancesFor(person, month){
   const matured=cumulativeMatured(person, month);
   const prev=month>1?maturedThrough(person, month-1):{ferie:0,par:0};
   const god=cumulativeGoduto(person, month);
+  // Un solo ROUND finale su maturato/goduto/saldo (come ratei in busta)
+  const ferieMaturato=round3(matured.ferie);
+  const parMaturato=round3(matured.par);
   const ferieGoduto=round3(god.ferie);
   const parGoduto=round3(god.par);
-  const ferieSaldo=matured.ferie-ferieGoduto+(Number(person.ferieRes)||0);
-  const parSaldo=matured.par-parGoduto+(Number(person.parRes)||0);
+  const ferieSaldo=round3((Number(person.ferieRes)||0) + ferieMaturato - ferieGoduto);
+  const parSaldo=round3((Number(person.parRes)||0) + parMaturato - parGoduto);
+  const prevF=round3(prev.ferie), prevP=round3(prev.par);
   const anyManual=matured.ferieMode==="manuale"||matured.parMode==="manuale"||god.ferieMode==="manuale"||god.parMode==="manuale";
   const mode = anyManual ? "manuale" : (matured.mode||"auto");
   return {
-    ferieMaturato:matured.ferie, ferieGoduto, ferieSaldo,
-    ferieDelta:ferieSaldo-(matured.ferie-prev.ferie),
-    parMaturato:matured.par, parGoduto, parSaldo,
-    parDelta:parSaldo-(matured.par-prev.par),
+    ferieMaturato, ferieGoduto, ferieSaldo,
+    ferieDelta:round3(ferieSaldo-(ferieMaturato-prevF)),
+    parMaturato, parGoduto, parSaldo,
+    parDelta:round3(parSaldo-(parMaturato-prevP)),
     ferieDaysYear: tot.ferieDays,
     parHoursYear: tot.parHours,
     ferieGodutoYear: ferieGoduto,
