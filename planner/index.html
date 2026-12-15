@@ -482,12 +482,24 @@ function getActiveYearPref(){
   return null;
 }
 /** Se nel 2026 Modena mancano i valori Excel/busta (fino a ottobre), li applica come campi manuali. */
+/** Archivio Modena (locale "modena" o shop cloud mb020 / nome Modena). */
+function isModenaArchiveState(st){
+  const id=st?.archiveId;
+  const label=st?.archiveLabel;
+  if(isModenaShopIdOrName(id, label)) return true;
+  if(CLOUD_MODE && isModenaCloudShop()) return true;
+  // Fallback: roster con store MODENA
+  const stores=(st?.people||[]).map(p=>String(p.store||"").trim().toUpperCase()).filter(Boolean);
+  return stores.length>0 && stores.every(s=>s==="MODENA" || s.includes("MODENA"));
+}
+
 function ensureSeedBalances(st){
   if(!st) return st;
   if(!st.liberiFittizi || typeof st.liberiFittizi!=="object") st.liberiFittizi={};
   if(!st.esigenzeMese || typeof st.esigenzeMese!=="object") st.esigenzeMese={};
   if(Number(st.year)!==DEFAULT_YEAR) return st;
-  if(normalizeArchiveId(st.archiveId||"modena")!=="modena") return st;
+  // Prima: solo archiveId==="modena" → in cloud (mb020) le migrazioni non partivano mai
+  if(!isModenaArchiveState(st)) return st;
   if(!st.maturato || typeof st.maturato!=="object") st.maturato={};
   if(!st.goduto || typeof st.goduto!=="object") st.goduto={};
   let changed=false;
@@ -504,8 +516,7 @@ function ensureSeedBalances(st){
     months["10"]={ ferie: nextF, par: nextP };
     changed=true;
   }
-  // Residuo AP: 71,966 stampato in busta non ricompone il saldo 42,431 con maturato 146,464.
-  // Con 71,967 la catena automatica coincide: 71,967+146,464−176=42,431 (e PAR resta 44,411).
+  // Residuo AP: 71,966 non ricompone saldo busta 42,431 con maturato 146,464 → 71,967
   if(Array.isArray(st.people)){
     for(const person of st.people){
       if(!person || Number(person.ferieRes)!==71.966) continue;
@@ -513,6 +524,29 @@ function ensureSeedBalances(st){
       const octF=oct==null?NaN:Number(oct.ferie);
       if(!(octF===133.541 || octF===133.5401 || octF===133.54 || octF===133.540)) continue;
       person.ferieRes=71.967;
+      changed=true;
+    }
+  }
+  // Seed p1 anche su chi ha il profilo residui Beatriz (id Firebase ≠ p1)
+  const beatrizLike=(st.people||[]).filter(p=>{
+    const fr=Number(p.ferieRes), pr=Number(p.parRes);
+    return (fr===71.966 || fr===71.967) && pr===103.709;
+  });
+  for(const person of beatrizLike){
+    const seedM=SEED_MATURATO.p1||{};
+    const seedG=SEED_GODUTO.p1||{};
+    if(!st.maturato[person.id]) st.maturato[person.id]={};
+    if(!st.goduto[person.id]) st.goduto[person.id]={};
+    for(const [m, vals] of Object.entries(seedM)){
+      const cur=st.maturato[person.id][m];
+      if(cur && (cur.ferie!=null || cur.par!=null)) continue;
+      st.maturato[person.id][m]={ ferie: vals.ferie, par: vals.par };
+      changed=true;
+    }
+    for(const [m, vals] of Object.entries(seedG)){
+      const cur=st.goduto[person.id][m];
+      if(cur && (cur.ferie!=null || cur.par!=null)) continue;
+      st.goduto[person.id][m]={ ferie: vals.ferie, par: vals.par };
       changed=true;
     }
   }
@@ -534,7 +568,10 @@ function ensureSeedBalances(st){
       changed=true;
     }
   }
-  if(changed) st.updatedAt=new Date().toISOString();
+  if(changed){
+    st.updatedAt=new Date().toISOString();
+    st._seedBalancesDirty=true;
+  }
   return st;
 }
 function easterDate(y){
@@ -3807,9 +3844,16 @@ async function initCloudFromParent(){
         state.archiveId=normalizeArchiveId(CLOUD_SHOP_ID);
         state.archiveLabel=CLOUD_SHOP_NAME || resolveArchiveLabel(state);
       }
+      // Re-run after shop id/label are set (migrazioni busta Modena in cloud)
+      state=ensureSeedBalances(state);
+      const seedDirty=!!state._seedBalancesDirty;
+      if(state._seedBalancesDirty) delete state._seedBalancesDirty;
       setActiveYear(getYear());
       setActiveArchive(getArchiveId());
       localStorage.setItem(storageKey(getYear()), JSON.stringify(state));
+      if(seedDirty){
+        try{ await saveState(false); }catch(_){}
+      }
       // Se l'anno successivo esiste già ma i residui sono vecchi/sbagliati,
       // riallinea sempre ai saldi di fine anno precedente.
       if(Number(targetYear)>DEFAULT_YEAR){
