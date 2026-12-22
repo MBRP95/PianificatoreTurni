@@ -313,13 +313,34 @@
     return snap.exists() ? snap.data() : null;
   }
 
+  const DEMO_SEED_NAMES = new Set(["GIULIA FERRARI", "CHIARA ROMANO", "MARTINA RICCI", "ANDREA ESPOSITO"]);
+
+  function looksLikeDemoSeedPeople(people) {
+    const list = Array.isArray(people) ? people : [];
+    if (list.length !== 4) return false;
+    return list.every((p) => DEMO_SEED_NAMES.has(String(p?.name || "").trim().toUpperCase()));
+  }
+
   async function saveArchive(shopId, year, payload) {
     const api = window.firebaseApi;
+    const ref = api.doc(api.db, "archives", shopId, "years", String(year));
+    const existingSnap = await api.getDoc(ref);
+    const existing = existingSnap.exists() ? existingSnap.data() : null;
+    // Mai sostituire un archivio reale con il roster demo (seed dopo lettura fallita).
+    if (
+      existing &&
+      Array.isArray(existing.people) &&
+      existing.people.length > 0 &&
+      !looksLikeDemoSeedPeople(existing.people) &&
+      looksLikeDemoSeedPeople(payload?.people)
+    ) {
+      throw new Error("Salvataggio bloccato: i dati demo non possono sovrascrivere l’archivio del negozio.");
+    }
     const clean = JSON.parse(JSON.stringify(payload));
     clean.shopId = shopId;
     clean.year = Number(year);
     clean.updatedAt = new Date().toISOString();
-    await api.setDoc(api.doc(api.db, "archives", shopId, "years", String(year)), {
+    await api.setDoc(ref, {
       ...clean,
       savedAt: api.serverTimestamp(),
     });
