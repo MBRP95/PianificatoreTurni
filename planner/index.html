@@ -432,6 +432,7 @@ const ACTIVE_ARCHIVE_KEY = "pianificatore-turni-active-archive-v12";
 const _qs=new URLSearchParams(location.search);
 const CLOUD_MODE=_qs.get("cloud")==="1";
 const CLOUD_SHOP_ID=(_qs.get("shopId")||"").trim();
+let cloudArchiveReady=!CLOUD_MODE;
 const CLOUD_SHOP_NAME=(_qs.get("shopName")||"").trim();
 const CLOUD_YEAR=Number(_qs.get("year"))||null;
 function isYearOnlyToken(s){
@@ -1365,13 +1366,24 @@ async function saveState(announce=true){
   state.archiveLabel=resolveArchiveLabel(state);
   setActiveYear(state.year);
   setActiveArchive(state.archiveId);
+  stashNonSeedLocalArchive(getYear());
   localStorage.setItem(storageKey(getYear()), JSON.stringify(state));
   let folderOk=false, folderErr="";
   if(CLOUD_MODE && CLOUD_SHOP_ID && window.parent?.TurniAuth?.saveArchive){
     try{
       // Non sovrascrivere mai Firebase con un archivio vuoto (es. switch negozio / seed fallito)
-      if(!(state.people||[]).length){
+      if(!cloudArchiveReady){
+        folderErr="Salvataggio cloud saltato: archivio non ancora caricato da Firebase.";
+      }else if(!(state.people||[]).length){
         folderErr="Salvataggio cloud saltato: nessun dipendente in memoria.";
+      }else if(looksLikeBuiltinSeedPeople(state.people)){
+        const remote=await window.parent.TurniAuth.loadArchive?.(CLOUD_SHOP_ID, getYear());
+        if(remote && Array.isArray(remote.people) && remote.people.length && !looksLikeBuiltinSeedPeople(remote.people)){
+          folderErr="Salvataggio cloud saltato: i dati demo non possono sovrascrivere l’archivio del negozio.";
+        }else{
+          await window.parent.TurniAuth.saveArchive(CLOUD_SHOP_ID, getYear(), state);
+          folderOk=true;
+        }
       }else{
         await window.parent.TurniAuth.saveArchive(CLOUD_SHOP_ID, getYear(), state);
         folderOk=true;
@@ -1431,8 +1443,11 @@ async function loadNeighborYear(year){
         turni=cloneTurniMap(parsed?.turni);
       }
     }
-  }catch(_){ turni={}; }
-  neighborYears[y]={ turni, dirty:false };
+  }catch(_){
+    // Non memorizzare un anno vicino vuoto dopo un errore: al prossimo render si riprova.
+    return null;
+  }
+  neighborYears[y]={ turni, dirty:false, deleted:{}, dirtyDates:{} };
   return neighborYears[y];
 }
 function borderYearsForMonth(year, month){
@@ -1456,20 +1471,24 @@ async function saveNeighborYear(year){
   const y=Number(year);
   const n=neighborYears[y];
   if(!n || !n.dirty) return false;
+  if(CLOUD_MODE && !cloudArchiveReady) return false;
   if(CLOUD_MODE && CLOUD_SHOP_ID && window.parent?.TurniAuth?.loadArchive && window.parent?.TurniAuth?.saveArchive){
     let remote=await window.parent.TurniAuth.loadArchive(CLOUD_SHOP_ID, y);
     if(!remote || typeof remote!=="object"){
       remote=emptyCloudState(y, CLOUD_SHOP_ID, CLOUD_SHOP_NAME);
     }
     if(!remote.turni || typeof remote.turni!=="object") remote.turni={};
-    for(const pid of Object.keys(n.turni||{})){
+    // Solo le date davvero modificate in questa sessione: la cache dell'anno vicino
+    // contiene tutto l'anno e non deve riscrivere mesi non toccati.
+    const dirtyDates=n.dirtyDates||{};
+    for(const pid of Object.keys(dirtyDates)){
       if(!remote.turni[pid]) remote.turni[pid]={};
-      // sincronizza solo le date di confine presenti in cache
-      for(const ds of Object.keys(n.turni[pid]||{})){
-        remote.turni[pid][ds]=n.turni[pid][ds];
+      for(const ds of Object.keys(dirtyDates[pid]||{})){
+        if(n.deleted?.[pid]?.[ds]) continue;
+        if(n.turni?.[pid] && Object.prototype.hasOwnProperty.call(n.turni[pid], ds)){
+          remote.turni[pid][ds]=n.turni[pid][ds];
+        }
       }
-      // rimuovi date cancellate: confronta con le chiavi che appartengono a y e erano trackate
-      // (le delete già rimuovono la chiave da n.turni[pid]; per ripulire remote serve elenco deleted)
     }
     if(n.deleted){
       for(const pid of Object.keys(n.deleted)){
@@ -1489,9 +1508,15 @@ async function saveNeighborYear(year){
       base=raw?JSON.parse(raw):{};
     }catch(_){ base={}; }
     if(!base.turni) base.turni={};
-    for(const pid of Object.keys(n.turni||{})){
+    const dirtyDates=n.dirtyDates||{};
+    for(const pid of Object.keys(dirtyDates)){
       if(!base.turni[pid]) base.turni[pid]={};
-      Object.assign(base.turni[pid], n.turni[pid]);
+      for(const ds of Object.keys(dirtyDates[pid]||{})){
+        if(n.deleted?.[pid]?.[ds]) continue;
+        if(n.turni?.[pid] && Object.prototype.hasOwnProperty.call(n.turni[pid], ds)){
+          base.turni[pid][ds]=n.turni[pid][ds];
+        }
+      }
     }
     if(n.deleted){
       for(const pid of Object.keys(n.deleted)){
@@ -1505,6 +1530,7 @@ async function saveNeighborYear(year){
   }
   n.dirty=false;
   n.deleted={};
+  n.dirtyDates={};
   return true;
 }
 
@@ -1536,10 +1562,13 @@ function setEntry(personId, ds, entry){
     if(isEmptyEntry(e)) delete state.turni[personId][ds];
     else state.turni[personId][ds]=e;
   }else{
-    if(!neighborYears[y]) neighborYears[y]={ turni:{}, dirty:false, deleted:{} };
+    if(!neighborYears[y]) neighborYears[y]={ turni:{}, dirty:false, deleted:{}, dirtyDates:{} };
     const n=neighborYears[y];
     if(!n.turni[personId]) n.turni[personId]={};
     if(!n.deleted) n.deleted={};
+    if(!n.dirtyDates) n.dirtyDates={};
+    if(!n.dirtyDates[personId]) n.dirtyDates[personId]={};
+    n.dirtyDates[personId][ds]=true;
     if(isEmptyEntry(e)){
       delete n.turni[personId][ds];
       if(!n.deleted[personId]) n.deleted[personId]={};
@@ -3932,6 +3961,65 @@ function archiveHasAnyTurni(turni){
   }
   return false;
 }
+function countTurniEntries(turni){
+  let n=0;
+  if(!turni || typeof turni!=="object") return 0;
+  for(const pid of Object.keys(turni)){
+    const bag=turni[pid];
+    if(bag && typeof bag==="object") n+=Object.keys(bag).length;
+  }
+  return n;
+}
+function archiveBackupKey(year){
+  return storageKey(year)+"-backup";
+}
+/** Conserva l'ultima copia locale non-demo, utile se Firebase viene sostituito dal seed. */
+function stashNonSeedLocalArchive(year){
+  try{
+    const raw=localStorage.getItem(storageKey(year));
+    if(!raw) return;
+    const parsed=JSON.parse(raw);
+    if(!(parsed?.people||[]).length) return;
+    if(looksLikeBuiltinSeedPeople(parsed.people)) return;
+    localStorage.setItem(archiveBackupKey(year), raw);
+  }catch(_){}
+}
+/** Cerca in questo browser un archivio del negozio con i nominativi reali. */
+function findLocalNonSeedArchive(year){
+  const y=String(Number(year)||DEFAULT_YEAR);
+  let best=null;
+  const consider=(raw)=>{
+    if(!raw) return;
+    try{
+      const parsed=JSON.parse(raw);
+      if(!parsed || !Array.isArray(parsed.people) || !parsed.people.length) return;
+      if(looksLikeBuiltinSeedPeople(parsed.people)) return;
+      if(!parsed.turni || typeof parsed.turni!=="object") return;
+      if(!best || countTurniEntries(parsed.turni)>countTurniEntries(best.turni)) best=parsed;
+    }catch(_){}
+  };
+  try{
+    consider(localStorage.getItem(archiveBackupKey(year)));
+    consider(localStorage.getItem(storageKey(year)));
+    consider(localStorage.getItem(storageKey(year, "modena")));
+    consider(localStorage.getItem(storageKey(year, "mb020")));
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i);
+      if(!k || !k.startsWith("pianificatore-turni-")) continue;
+      if(!k.includes("-"+y+"-v12")) continue;
+      consider(localStorage.getItem(k));
+    }
+  }catch(_){}
+  return best;
+}
+async function waitForParentAuth(timeoutMs=4000){
+  const start=Date.now();
+  while(Date.now()-start<timeoutMs){
+    if(window.parent?.TurniAuth?.loadArchive && window.parent?.TurniAuth?.saveArchive) return true;
+    await new Promise(r=>setTimeout(r, 50));
+  }
+  return !!(window.parent?.TurniAuth?.loadArchive);
+}
 /** Archivio anno futuro creato per errore col seed 2026 (stessi nomi demo, senza turni). */
 function isStaleSeededFutureYear(st, year){
   const y=Number(year);
@@ -3945,6 +4033,34 @@ async function seedModenaCloudIfNeeded(targetYear){
   // Il roster demo + turni seed valgono SOLO per il 2026.
   // Anni successivi devono arrivare da rollover del personale reale, non da Giulia/Chiara/…
   if(y!==DEFAULT_YEAR) return false;
+  // Mai seminare se Firebase ha già un archivio, o se la lettura non è riuscita.
+  try{
+    await waitForParentAuth();
+    if(!window.parent?.TurniAuth?.loadArchive) return false;
+    const remote=await window.parent.TurniAuth.loadArchive(CLOUD_SHOP_ID, y);
+    if(remote && Array.isArray(remote.people) && remote.people.length>0) return false;
+  }catch(_){
+    return false;
+  }
+  const localReal=findLocalNonSeedArchive(y);
+  if(localReal){
+    state=hydrateStateFromObject(localReal, CLOUD_SHOP_NAME||CLOUD_SHOP_ID);
+    if(CLOUD_SHOP_ID){
+      state.archiveId=normalizeArchiveId(CLOUD_SHOP_ID);
+      state.archiveLabel=CLOUD_SHOP_NAME || resolveArchiveLabel(state);
+    }
+    currentMonth=Math.min(12, Math.max(1, new Date().getFullYear()===getYear()? new Date().getMonth()+1 : 1));
+    setActiveYear(state.year);
+    setActiveArchive(getArchiveId());
+    cloudArchiveReady=true;
+    try{
+      await saveState(false);
+      setFolderStatus(`Archivio locale ripristinato · ${state.people.length} dipendenti · anno ${state.year}`);
+    }catch(e){
+      setFolderStatus("Archivio locale trovato, salvataggio Firebase non riuscito: "+e.message);
+    }
+    return (state.people||[]).length>0;
+  }
   const seeded=defaultState(y);
   seeded.archiveId=normalizeArchiveId(CLOUD_SHOP_ID||"modena");
   seeded.archiveLabel=CLOUD_SHOP_NAME || "Modena";
@@ -3954,6 +4070,7 @@ async function seedModenaCloudIfNeeded(targetYear){
   setActiveYear(state.year);
   setActiveArchive(getArchiveId());
   localStorage.setItem(storageKey(state.year), JSON.stringify(state));
+  cloudArchiveReady=true;
   try{
     await saveState(false);
     setFolderStatus(`Dati iniziali Modena caricati · ${state.people.length} dipendenti · anno ${state.year}`);
@@ -3976,17 +4093,44 @@ async function initCloudFromParent(){
   if(ny) ny.classList.add("hidden");
   const targetYear=CLOUD_YEAR || getYear();
   clearNeighborYears();
+  cloudArchiveReady=false;
   state=emptyCloudState(targetYear, CLOUD_SHOP_ID, CLOUD_SHOP_NAME);
   setActiveYear(targetYear);
   setActiveArchive(normalizeArchiveId(CLOUD_SHOP_ID||"negozio"));
+  stashNonSeedLocalArchive(targetYear);
   try{
-    const remote=await window.parent?.TurniAuth?.loadArchive?.(CLOUD_SHOP_ID, targetYear);
+    await waitForParentAuth();
+    if(!window.parent?.TurniAuth?.loadArchive){
+      throw new Error("Collegamento Firebase non pronto. Ricarica la pagina.");
+    }
+    const remote=await window.parent.TurniAuth.loadArchive(CLOUD_SHOP_ID, targetYear);
     const hasPeople=remote && Array.isArray(remote.people) && remote.people.length>0;
     const remoteOk=hasPeople && (remote.turni==null || typeof remote.turni==="object");
     const remoteUsable=remoteOk
       && !isWrongShopCloudArchive(remote, CLOUD_SHOP_ID, CLOUD_SHOP_NAME)
       && !isStaleSeededFutureYear(remote, targetYear);
     if(remoteUsable){
+      // Se Firebase è finito sul roster demo, ripristina la copia locale reale se c'è.
+      if(looksLikeBuiltinSeedPeople(remote.people)){
+        const localReal=findLocalNonSeedArchive(targetYear);
+        if(localReal){
+          state=hydrateStateFromObject(localReal, CLOUD_SHOP_NAME||CLOUD_SHOP_ID);
+          if(CLOUD_SHOP_ID){
+            state.archiveId=normalizeArchiveId(CLOUD_SHOP_ID);
+            state.archiveLabel=CLOUD_SHOP_NAME || resolveArchiveLabel(state);
+          }
+          state=ensureSeedBalances(state);
+          if(state._seedBalancesDirty) delete state._seedBalancesDirty;
+          setActiveYear(getYear());
+          setActiveArchive(getArchiveId());
+          cloudArchiveReady=true;
+          try{ await saveState(false); }catch(_){}
+          setFolderStatus("Ripristinato l’archivio di questo browser: su Firebase c’erano i dati demo.");
+          return;
+        }
+      }else{
+        stashNonSeedLocalArchive(targetYear);
+      }
       const hydrated=hydrateStateFromObject({
         ...remote,
         turni: remote.turni && typeof remote.turni==="object" ? remote.turni : {}
@@ -4002,6 +4146,8 @@ async function initCloudFromParent(){
       if(state._seedBalancesDirty) delete state._seedBalancesDirty;
       setActiveYear(getYear());
       setActiveArchive(getArchiveId());
+      cloudArchiveReady=true;
+      stashNonSeedLocalArchive(getYear());
       localStorage.setItem(storageKey(getYear()), JSON.stringify(state));
       if(seedDirty){
         try{ await saveState(false); }catch(_){}
@@ -4010,12 +4156,16 @@ async function initCloudFromParent(){
       // riallinea sempre ai saldi di fine anno precedente.
       if(Number(targetYear)>DEFAULT_YEAR){
         await syncOpeningBalancesFromPrev(targetYear);
+      }else if(looksLikeBuiltinSeedPeople(state.people)){
+        setFolderStatus("Archivio cloud con nominativi demo. Se i nomi veri erano su questo browser, ricarica; altrimenti serve un backup.");
       }else{
         setFolderStatus("");
       }
       return;
     }
     const prevYear=targetYear-1;
+    // Lettura riuscita: da qui i salvataggi cloud sono consentiti (rollover/seed).
+    cloudArchiveReady=true;
     if(await applyCloudRolloverFromPrev(prevYear, targetYear)) return;
     // Seed demo solo per il 2026 Modena; altri anni restano vuoti se manca il precedente
     if(await seedModenaCloudIfNeeded(targetYear)) return;
@@ -4025,12 +4175,19 @@ async function initCloudFromParent(){
     }else{
       setFolderStatus("");
     }
+    cloudArchiveReady=true;
   }catch(e){
-    if(await seedModenaCloudIfNeeded(targetYear)) return;
+    const localReal=findLocalNonSeedArchive(targetYear);
+    if(localReal){
+      state=hydrateStateFromObject(localReal, CLOUD_SHOP_NAME||CLOUD_SHOP_ID);
+      setFolderStatus("Firebase non raggiungibile: mostro l’ultima copia di questo browser. Non ricaricare i dati demo.");
+      return;
+    }
     state=emptyCloudState(targetYear, CLOUD_SHOP_ID, CLOUD_SHOP_NAME);
     setFolderStatus("Lettura Firebase non riuscita: "+e.message);
+    return;
   }
-  // Rete di sicurezza: seed demo solo 2026 Modena se ancora vuoto
+  // Seed demo solo se l'anno 2026 Modena è davvero vuoto su Firebase
   if(!(state.people||[]).length){
     await seedModenaCloudIfNeeded(targetYear);
   }

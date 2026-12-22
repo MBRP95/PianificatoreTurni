@@ -263,9 +263,9 @@ main.planner-open iframe#plannerFrame{min-height:calc(100vh - 120px);height:calc
   </section>
 </main>
 
-<script src="./js/firebase-config.js?v=28"></script>
-<script src="./js/auth.js?v=28"></script>
-<script type="module" src="./js/firebase-init.js?v=28"></script>
+<script src="./js/firebase-config.js?v=29"></script>
+<script src="./js/auth.js?v=29"></script>
+<script type="module" src="./js/firebase-init.js?v=29"></script>
 <script>
 let currentProfile = null;
 let loginInProgress = false;
@@ -536,7 +536,7 @@ function openPlanner(fromBar){
     shopId: currentProfile.shopId || "",
     shopName: currentProfile.shopName || "",
     year: year,
-    v: "87",
+    v: "88",
     _: String(Date.now()),
   });
   frame.src = "./planner/index.html?" + params.toString();
