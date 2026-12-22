@@ -1376,6 +1376,8 @@ async function saveState(announce=true){
         folderErr="Salvataggio cloud saltato: archivio non ancora caricato da Firebase.";
       }else if(!(state.people||[]).length){
         folderErr="Salvataggio cloud saltato: nessun dipendente in memoria.";
+      }else if(!archiveBelongsToCurrentCloudShop(state)){
+        folderErr="Salvataggio cloud saltato: il personale non appartiene a questo negozio.";
       }else if(looksLikeBuiltinSeedPeople(state.people)){
         const remote=await window.parent.TurniAuth.loadArchive?.(CLOUD_SHOP_ID, getYear());
         if(remote && Array.isArray(remote.people) && remote.people.length && !looksLikeBuiltinSeedPeople(remote.people)){
@@ -3984,9 +3986,61 @@ function stashNonSeedLocalArchive(year){
     localStorage.setItem(archiveBackupKey(year), raw);
   }catch(_){}
 }
-/** Cerca in questo browser un archivio del negozio con i nominativi reali. */
+function currentCloudShopTokens(){
+  const tokens=new Set();
+  const add=(value)=>{
+    const raw=String(value||"").trim().toLowerCase();
+    if(!raw) return;
+    tokens.add(raw);
+    const norm=normalizeArchiveId(raw);
+    if(norm) tokens.add(norm);
+    raw.split(/[^a-z0-9à-ú]+/i).filter(Boolean).forEach(part=>tokens.add(part));
+  };
+  add(CLOUD_SHOP_ID);
+  add(CLOUD_SHOP_NAME);
+  if(isModenaCloudShop()){
+    tokens.add("modena");
+    tokens.add("mb020");
+  }
+  return tokens;
+}
+/** True se l'archivio appartiene al negozio cloud aperto, non a un altro punto vendita. */
+function archiveBelongsToCurrentCloudShop(st){
+  if(!CLOUD_MODE || !st) return true;
+  const tokens=currentCloudShopTokens();
+  const stores=(st.people||[]).map(p=>String(p.store||"").trim().toLowerCase()).filter(Boolean);
+  if(stores.length){
+    const matched=stores.some(store=>[...tokens].some(token=>token.length>=4 && store.includes(token)));
+    if(!matched) return false;
+  }
+  const archiveId=normalizeArchiveId(st.archiveId||st.shopId||"");
+  if(archiveId && tokens.size && !tokens.has(archiveId) && !tokens.has(String(st.archiveId||"").trim().toLowerCase())){
+    // Un id diverso è accettabile solo se le sedi del personale coincidono col negozio aperto.
+    if(!stores.length) return false;
+  }
+  const label=String(st.archiveLabel||"").trim().toLowerCase();
+  if(label && stores.length && !stores.some(store=>[...tokens].some(token=>token.length>=4 && store.includes(token)))) return false;
+  return true;
+}
+function localArchiveKeysForCurrentShop(year){
+  const keys=new Set();
+  const ids=new Set([normalizeArchiveId(CLOUD_SHOP_ID||getArchiveId()||"")]);
+  if(CLOUD_SHOP_NAME) ids.add(normalizeArchiveId(CLOUD_SHOP_NAME));
+  if(isModenaCloudShop()){
+    ids.add("modena");
+    ids.add("mb020");
+  }
+  for(const id of ids){
+    if(!id) continue;
+    keys.add(storageKey(year, id));
+    keys.add(storageKey(year, id)+"-backup");
+  }
+  keys.add(storageKey(year));
+  keys.add(archiveBackupKey(year));
+  return [...keys];
+}
+/** Cerca in questo browser solo l'archivio del negozio aperto, mai quello di un altro store. */
 function findLocalNonSeedArchive(year){
-  const y=String(Number(year)||DEFAULT_YEAR);
   let best=null;
   const consider=(raw)=>{
     if(!raw) return;
@@ -3995,20 +4049,12 @@ function findLocalNonSeedArchive(year){
       if(!parsed || !Array.isArray(parsed.people) || !parsed.people.length) return;
       if(looksLikeBuiltinSeedPeople(parsed.people)) return;
       if(!parsed.turni || typeof parsed.turni!=="object") return;
+      if(!archiveBelongsToCurrentCloudShop(parsed)) return;
       if(!best || countTurniEntries(parsed.turni)>countTurniEntries(best.turni)) best=parsed;
     }catch(_){}
   };
   try{
-    consider(localStorage.getItem(archiveBackupKey(year)));
-    consider(localStorage.getItem(storageKey(year)));
-    consider(localStorage.getItem(storageKey(year, "modena")));
-    consider(localStorage.getItem(storageKey(year, "mb020")));
-    for(let i=0;i<localStorage.length;i++){
-      const k=localStorage.key(i);
-      if(!k || !k.startsWith("pianificatore-turni-")) continue;
-      if(!k.includes("-"+y+"-v12")) continue;
-      consider(localStorage.getItem(k));
-    }
+    for(const key of localArchiveKeysForCurrentShop(year)) consider(localStorage.getItem(key));
   }catch(_){}
   return best;
 }
@@ -4106,8 +4152,32 @@ async function initCloudFromParent(){
     const remote=await window.parent.TurniAuth.loadArchive(CLOUD_SHOP_ID, targetYear);
     const hasPeople=remote && Array.isArray(remote.people) && remote.people.length>0;
     const remoteOk=hasPeople && (remote.turni==null || typeof remote.turni==="object");
+    const remoteOtherShop=hasPeople && (
+      isWrongShopCloudArchive(remote, CLOUD_SHOP_ID, CLOUD_SHOP_NAME)
+      || !archiveBelongsToCurrentCloudShop(remote)
+    );
+    if(remoteOtherShop){
+      const localReal=findLocalNonSeedArchive(targetYear);
+      if(localReal){
+        state=hydrateStateFromObject(localReal, CLOUD_SHOP_NAME||CLOUD_SHOP_ID);
+        if(CLOUD_SHOP_ID){
+          state.archiveId=normalizeArchiveId(CLOUD_SHOP_ID);
+          state.archiveLabel=CLOUD_SHOP_NAME || resolveArchiveLabel(state);
+        }
+        setActiveYear(getYear());
+        setActiveArchive(getArchiveId());
+        cloudArchiveReady=true;
+        try{ await saveState(false); }catch(_){}
+        setFolderStatus("Ripristinato l’archivio di questo negozio: su Firebase c’era il personale di un altro punto vendita.");
+        return;
+      }
+      state=emptyCloudState(targetYear, CLOUD_SHOP_ID, CLOUD_SHOP_NAME);
+      setFolderStatus("Archivio cloud di un altro negozio: non carico e non salvo quei nominativi.");
+      return;
+    }
     const remoteUsable=remoteOk
       && !isWrongShopCloudArchive(remote, CLOUD_SHOP_ID, CLOUD_SHOP_NAME)
+      && archiveBelongsToCurrentCloudShop(remote)
       && !isStaleSeededFutureYear(remote, targetYear);
     if(remoteUsable){
       // Se Firebase è finito sul roster demo, ripristina la copia locale reale se c'è.
