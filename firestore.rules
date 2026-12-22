@@ -116,10 +116,23 @@ service cloud.firestore {
     match /archives/{shopId}/years/{year} {
       allow read: if isAdmin() || storeOwnsShop(shopId);
       // Se il documento dichiara shopId, deve coincidere col path (anti-tamper).
+      // Un anno già presente non si cancella dal client e non si salva senza dipendenti.
       allow create, update: if (isAdmin() || storeOwnsShop(shopId)) &&
+        request.resource.data.people is list &&
+        request.resource.data.people.size() > 0 &&
         (!('shopId' in request.resource.data) || request.resource.data.shopId == shopId) &&
         (!('year' in request.resource.data) || request.resource.data.year == int(year));
-      allow delete: if isAdmin() || storeOwnsShop(shopId);
+      allow delete: if false;
+    }
+
+    // Copie precedenti dell'archivio: si aggiungono e si leggono, non si modificano.
+    match /archives/{shopId}/revisions/{revId} {
+      allow read: if isAdmin() || storeOwnsShop(shopId);
+      allow create: if (isAdmin() || storeOwnsShop(shopId)) &&
+        request.resource.data.shopId == shopId &&
+        request.resource.data.year is int &&
+        request.resource.data.archive is map;
+      allow update, delete: if false;
     }
 
     match /{document=**} {

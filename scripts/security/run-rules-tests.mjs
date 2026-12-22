@@ -25,6 +25,7 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  deleteDoc,
   collection,
   getDocs,
 } from "firebase/firestore";
@@ -85,6 +86,8 @@ async function runCase(env, c) {
     op = updateDoc(doc(db, ...pathParts), c.data || {});
   } else if (c.op === "list") {
     op = getDocs(collection(db, ...pathParts));
+  } else if (c.op === "delete") {
+    op = deleteDoc(doc(db, ...pathParts));
   } else {
     throw new Error(`Unsupported op ${c.op}`);
   }
