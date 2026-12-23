@@ -433,6 +433,7 @@ const _qs=new URLSearchParams(location.search);
 const CLOUD_MODE=_qs.get("cloud")==="1";
 const CLOUD_SHOP_ID=(_qs.get("shopId")||"").trim();
 let cloudArchiveReady=!CLOUD_MODE;
+let cloudArchiveStamp=null;
 const CLOUD_SHOP_NAME=(_qs.get("shopName")||"").trim();
 const CLOUD_YEAR=Number(_qs.get("year"))||null;
 function isYearOnlyToken(s){
@@ -1431,11 +1432,13 @@ async function saveState(announce=true){
         if(remote && Array.isArray(remote.people) && remote.people.length && !looksLikeBuiltinSeedPeople(remote.people)){
           folderErr="Salvataggio cloud saltato: i dati demo non possono sovrascrivere l’archivio del negozio.";
         }else{
-          await window.parent.TurniAuth.saveArchive(CLOUD_SHOP_ID, getYear(), state);
+          const saved=await window.parent.TurniAuth.saveArchive(CLOUD_SHOP_ID, getYear(), state, { baseUpdatedAt: cloudArchiveStamp });
+          if(saved?.updatedAt) cloudArchiveStamp=saved.updatedAt;
           folderOk=true;
         }
       }else{
-        await window.parent.TurniAuth.saveArchive(CLOUD_SHOP_ID, getYear(), state);
+        const saved=await window.parent.TurniAuth.saveArchive(CLOUD_SHOP_ID, getYear(), state, { baseUpdatedAt: cloudArchiveStamp });
+        if(saved?.updatedAt) cloudArchiveStamp=saved.updatedAt;
         folderOk=true;
       }
     }catch(e){ folderErr=e.message; }
@@ -1482,22 +1485,25 @@ async function loadNeighborYear(year){
   if(!Number.isFinite(y) || y===getYear()) return null;
   if(neighborYears[y]) return neighborYears[y];
   let turni={};
+  let loadedUpdatedAt=null;
   try{
     if(CLOUD_MODE && CLOUD_SHOP_ID && window.parent?.TurniAuth?.loadArchive){
       const remote=await window.parent.TurniAuth.loadArchive(CLOUD_SHOP_ID, y);
       turni=cloneTurniMap(remote?.turni);
+      loadedUpdatedAt=remote?.updatedAt||null;
     }else{
       const raw=localStorage.getItem(storageKey(y));
       if(raw){
         const parsed=JSON.parse(raw);
         turni=cloneTurniMap(parsed?.turni);
+        loadedUpdatedAt=parsed?.updatedAt||null;
       }
     }
   }catch(_){
     // Non memorizzare un anno vicino vuoto dopo un errore: al prossimo render si riprova.
     return null;
   }
-  neighborYears[y]={ turni, dirty:false, deleted:{}, dirtyDates:{} };
+  neighborYears[y]={ turni, dirty:false, deleted:{}, dirtyDates:{}, updatedAt:loadedUpdatedAt };
   return neighborYears[y];
 }
 function borderYearsForMonth(year, month){
@@ -1600,7 +1606,8 @@ async function saveNeighborYear(year){
     }
     remote.year=y;
     remote.updatedAt=new Date().toISOString();
-    await window.parent.TurniAuth.saveArchive(CLOUD_SHOP_ID, y, remote);
+    const saved=await window.parent.TurniAuth.saveArchive(CLOUD_SHOP_ID, y, remote, { baseUpdatedAt: n.updatedAt||remote.updatedAt||null });
+    n.updatedAt=saved?.updatedAt||remote.updatedAt;
   }else{
     let base={};
     try{
@@ -4187,6 +4194,18 @@ function archiveBackupKey(year){
   return storageKey(year)+"-backup";
 }
 /** Conserva l'ultima copia locale non-demo, utile se Firebase viene sostituito dal seed. */
+function archiveWorkCount(turni){
+  let n=0;
+  if(!turni || typeof turni!=="object") return 0;
+  for(const bag of Object.values(turni)){
+    if(!bag || typeof bag!=="object") continue;
+    for(const entry of Object.values(bag)){
+      const e=normalizeEntry(entry);
+      if(e.work || e.kind===FUORI_SEDE) n++;
+    }
+  }
+  return n;
+}
 function stashNonSeedLocalArchive(year){
   try{
     const raw=localStorage.getItem(storageKey(year));
@@ -4194,6 +4213,14 @@ function stashNonSeedLocalArchive(year){
     const parsed=JSON.parse(raw);
     if(!(parsed?.people||[]).length) return;
     if(looksLikeBuiltinSeedPeople(parsed.people)) return;
+    // Non sostituire una copia locale più completa con una che ha meno turni di lavoro.
+    const prevRaw=localStorage.getItem(archiveBackupKey(year));
+    if(prevRaw){
+      try{
+        const prev=JSON.parse(prevRaw);
+        if(archiveWorkCount(prev?.turni) > archiveWorkCount(parsed.turni)) return;
+      }catch(_){}
+    }
     localStorage.setItem(archiveBackupKey(year), raw);
   }catch(_){}
 }
@@ -4361,6 +4388,7 @@ async function initCloudFromParent(){
       throw new Error("Collegamento Firebase non pronto. Ricarica la pagina.");
     }
     const remote=await window.parent.TurniAuth.loadArchive(CLOUD_SHOP_ID, targetYear);
+    cloudArchiveStamp=remote?.updatedAt||null;
     const hasPeople=remote && Array.isArray(remote.people) && remote.people.length>0;
     const remoteOk=hasPeople && (remote.turni==null || typeof remote.turni==="object");
     const remoteOtherShop=hasPeople && (

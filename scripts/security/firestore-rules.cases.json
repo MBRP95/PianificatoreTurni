@@ -82,8 +82,32 @@
       "auth": "uid-store-a",
       "op": "set",
       "path": "archives/demo01/years/2026",
-      "data": { "shopId": "demo01", "year": 2026, "people": [], "turni": {} },
+      "data": { "shopId": "demo01", "year": 2026, "people": [{ "id": "p1", "name": "DEMO PERSONA", "store": "DEMO" }], "turni": {} },
       "expect": "allow"
+    },
+    {
+      "id": "store-a-write-empty-people-denied",
+      "auth": "uid-store-a",
+      "op": "set",
+      "path": "archives/demo01/years/2026",
+      "data": { "shopId": "demo01", "year": 2026, "people": [], "turni": {} },
+      "expect": "deny"
+    },
+    {
+      "id": "store-a-revision-create-ok",
+      "auth": "uid-store-a",
+      "op": "set",
+      "path": "archives/demo01/revisions/2026_1",
+      "data": { "shopId": "demo01", "year": 2026, "archive": { "people": [{ "id": "p1" }] } },
+      "expect": "allow"
+    },
+    {
+      "id": "store-a-revision-other-denied",
+      "auth": "uid-store-a",
+      "op": "set",
+      "path": "archives/demo02/revisions/2026_1",
+      "data": { "shopId": "demo02", "year": 2026, "archive": { "people": [{ "id": "p1" }] } },
+      "expect": "deny"
     },
     {
       "id": "store-a-write-tampered-shopId-denied",
@@ -166,6 +190,13 @@
       "op": "list",
       "path": "users",
       "expect": "allow"
+    },
+    {
+      "id": "store-a-delete-own-archive-denied",
+      "auth": "uid-store-a",
+      "op": "delete",
+      "path": "archives/demo01/years/2026",
+      "expect": "deny"
     },
     {
       "id": "store-list-users-denied",
