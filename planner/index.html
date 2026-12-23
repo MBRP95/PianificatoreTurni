@@ -989,6 +989,52 @@ function personEmploymentStart(person, year=getYear()){
   const s=person && person.startDate ? String(person.startDate).trim() : "";
   return s || `${y}-01-01`;
 }
+function personNameKey(person){
+  return String(person && person.name || "").trim().toUpperCase().replace(/\s+/g," ");
+}
+function entryHasStoredValue(entry){
+  const e=normalizeEntry(entry);
+  return !!(e.work || e.kind || e.par || e.allatt || (e.note && String(e.note).trim()) || (e.straordinario!=null && e.straordinario!==""));
+}
+function earliestTurniDate(turni, personId){
+  const bag=(turni && personId && turni[personId]) || {};
+  let first=null;
+  for(const ds of Object.keys(bag)){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(ds)) continue;
+    if(!entryHasStoredValue(bag[ds])) continue;
+    if(!first || ds<first) first=ds;
+  }
+  return first;
+}
+/** Data inizio da portare nell'anno dopo: se i turni dell'anno sono precedenti alla data salvata, vince il primo turno. */
+function startDateForYearCarry(person, turni, year){
+  const y=Number(year);
+  const start=String(person && person.startDate || "").trim();
+  const first=earliestTurniDate(turni, person && person.id);
+  if(first && first.slice(0,4)===String(y) && (!start || start>first)) return first;
+  return start || `${y}-01-01`;
+}
+/** Data inizio oltre il 31 dicembre, ma con turni in quell'anno: riporta l'inizio al primo turno. */
+function repairStartDateAfterYear(person, turni, year){
+  if(!person) return false;
+  const y=Number(year);
+  const start=String(person.startDate||"").trim();
+  if(!Number.isFinite(y) || !start || start<=`${y}-12-31`) return false;
+  const first=earliestTurniDate(turni, person.id);
+  if(!first || first.slice(0,4)!==String(y)) return false;
+  person.startDate=first;
+  return true;
+}
+function repairArchiveStartDates(archive){
+  if(!archive || !Array.isArray(archive.people)) return false;
+  const year=Number(archive.year)||DEFAULT_YEAR;
+  let changed=false;
+  for(const person of archive.people){
+    if(repairStartDateAfterYear(person, archive.turni, year)) changed=true;
+  }
+  if(changed) archive._startDatesRepaired=true;
+  return changed;
+}
 function personEmploymentEnd(person){
   const e=person && person.endDate ? String(person.endDate).trim() : "";
   return e || "";
@@ -1133,6 +1179,7 @@ function loadState(){
         p.turni[id][ds]=normalizeEntry(p.turni[id][ds]);
       }
     }
+    repairArchiveStartDates(p);
     setActiveYear(p.year);
     setActiveArchive(p.archiveId);
     return ensureSeedBalances(p);
@@ -1190,6 +1237,7 @@ function hydrateStateFromObject(parsed, folderName){
       parsed.turni[id][ds]=normalizeEntry(parsed.turni[id][ds]);
     }
   }
+  repairArchiveStartDates(parsed);
   parsed.archiveLabel=resolveArchiveLabel(parsed);
   return ensureSeedBalances(parsed);
 }
@@ -1469,6 +1517,57 @@ async function ensureBorderYearsForMonth(year, month){
 function clearNeighborYears(){
   for(const k of Object.keys(neighborYears)) delete neighborYears[k];
 }
+async function rolloverArchiveForYear(year){
+  const y=Number(year);
+  const prevYear=y-1;
+  if(!Number.isFinite(y) || prevYear<DEFAULT_YEAR) return null;
+  let prev=null;
+  if(Number(getYear())===prevYear && state && Array.isArray(state.people) && state.people.length){
+    prev=state;
+  }else{
+    try{
+      if(CLOUD_MODE && CLOUD_SHOP_ID && window.parent?.TurniAuth?.loadArchive){
+        prev=await window.parent.TurniAuth.loadArchive(CLOUD_SHOP_ID, prevYear);
+      }else{
+        const raw=localStorage.getItem(storageKey(prevYear));
+        prev=raw?JSON.parse(raw):null;
+      }
+    }catch(_){ prev=null; }
+    if(prev && prev.people && prev.turni){
+      try{ prev=hydrateStateFromObject(prev, CLOUD_SHOP_NAME||CLOUD_SHOP_ID||prev.archiveLabel); }
+      catch(_){ prev=null; }
+    }else prev=null;
+  }
+  if(!prev || !(prev.people||[]).length) return null;
+  const rolled=buildRolloverYearState(prev, prevYear, y);
+  if(!(rolled.people||[]).length) return null;
+  if(CLOUD_SHOP_ID){
+    rolled.archiveId=normalizeArchiveId(CLOUD_SHOP_ID);
+    rolled.archiveLabel=CLOUD_SHOP_NAME || resolveArchiveLabel(rolled);
+  }
+  return rolled;
+}
+function mergeTurniIntoArchive(archive, turni){
+  if(!archive || !turni || typeof turni!=="object") return;
+  if(!archive.turni || typeof archive.turni!=="object") archive.turni={};
+  for(const pid of Object.keys(turni)){
+    const bag=turni[pid];
+    if(!bag || typeof bag!=="object") continue;
+    if(!archive.turni[pid]) archive.turni[pid]={};
+    for(const ds of Object.keys(bag)){
+      if(archive.turni[pid][ds]==null) archive.turni[pid][ds]=bag[ds];
+    }
+  }
+}
+async function archiveBaseForNeighborSave(year, remote){
+  const y=Number(year);
+  const hasPeople=remote && Array.isArray(remote.people) && remote.people.length>0;
+  if(hasPeople) return remote;
+  const rolled=await rolloverArchiveForYear(y);
+  if(!rolled) return remote && typeof remote==="object" ? remote : null;
+  if(remote && remote.turni) mergeTurniIntoArchive(rolled, remote.turni);
+  return rolled;
+}
 async function saveNeighborYear(year){
   const y=Number(year);
   const n=neighborYears[y];
@@ -1476,9 +1575,8 @@ async function saveNeighborYear(year){
   if(CLOUD_MODE && !cloudArchiveReady) return false;
   if(CLOUD_MODE && CLOUD_SHOP_ID && window.parent?.TurniAuth?.loadArchive && window.parent?.TurniAuth?.saveArchive){
     let remote=await window.parent.TurniAuth.loadArchive(CLOUD_SHOP_ID, y);
-    if(!remote || typeof remote!=="object"){
-      remote=emptyCloudState(y, CLOUD_SHOP_ID, CLOUD_SHOP_NAME);
-    }
+    remote=await archiveBaseForNeighborSave(y, remote);
+    if(!remote || !(remote.people||[]).length) return false;
     if(!remote.turni || typeof remote.turni!=="object") remote.turni={};
     // Solo le date davvero modificate in questa sessione: la cache dell'anno vicino
     // contiene tutto l'anno e non deve riscrivere mesi non toccati.
@@ -1509,6 +1607,8 @@ async function saveNeighborYear(year){
       const raw=localStorage.getItem(storageKey(y));
       base=raw?JSON.parse(raw):{};
     }catch(_){ base={}; }
+    base=await archiveBaseForNeighborSave(y, base) || base;
+    if(!(base.people||[]).length) return false;
     if(!base.turni) base.turni={};
     const dirtyDates=n.dirtyDates||{};
     for(const pid of Object.keys(dirtyDates)){
@@ -3685,14 +3785,15 @@ function buildRolloverYearState(fromState, fromYear, nextYear){
     };
     const people=[];
     for(const p of state.people){
-      if(!personActiveOn(p, jan1)) continue; // cessati: non compaiono nel nuovo anno
-      const b=balancesFor(p, 12);
+      const carried={...p, startDate: startDateForYearCarry(p, state.turni, y)};
+      if(!personActiveOn(carried, jan1)) continue; // cessati: non compaiono nel nuovo anno
+      const b=balancesFor(carried, 12);
       people.push(normalizePerson({
-        ...p,
+        ...carried,
         ferieRes: round3(b.ferieSaldo),
         parRes: round3(b.parSaldo),
-        startDate: p.startDate || `${y}-01-01`,
-        endDate: p.endDate || ""
+        startDate: carried.startDate || `${y}-01-01`,
+        endDate: carried.endDate || ""
       }, next));
     }
     const turni={}; for(const p of people) turni[p.id]={};
@@ -3827,7 +3928,14 @@ async function loadPrevYearForRollover(prevYear, targetYear){
     setFolderStatus(`Archivio ${prevYear} non del negozio corrente (sembra Modena). Correggi il ${prevYear} prima di aprire il ${targetYear}.`);
     return null;
   }
-  return hydrateStateFromObject(prev, CLOUD_SHOP_NAME||CLOUD_SHOP_ID);
+  const hydrated=hydrateStateFromObject(prev, CLOUD_SHOP_NAME||CLOUD_SHOP_ID);
+  if(hydrated && hydrated._startDatesRepaired){
+    delete hydrated._startDatesRepaired;
+    try{
+      if(window.parent?.TurniAuth?.saveArchive) await window.parent.TurniAuth.saveArchive(CLOUD_SHOP_ID, prevYear, hydrated);
+    }catch(_){}
+  }
+  return hydrated;
 }
 
 async function applyCloudRolloverFromPrev(prevYear, targetYear){
@@ -3859,10 +3967,76 @@ async function applyCloudRolloverFromPrev(prevYear, targetYear){
   return true;
 }
 
+function personLooksResetForNewYear(person, year){
+  const start=String(person && person.startDate || "").trim();
+  return !start || start===`${Number(year)}-01-01`;
+}
+function findCarriedPerson(person, rolledPeople, claimedIds){
+  const list=rolledPeople||[];
+  const byId=list.find(r=>r && r.id===person.id && !claimedIds.has(r.id));
+  if(byId) return byId;
+  const key=personNameKey(person);
+  if(!key) return null;
+  const hits=list.filter(r=>r && !claimedIds.has(r.id) && personNameKey(r)===key);
+  return hits.length===1 ? hits[0] : null;
+}
+function carryEmploymentFromPrev(person, rolled, year){
+  if(!person || !rolled) return false;
+  let changed=false;
+  const y=Number(year);
+  const reset=personLooksResetForNewYear(person, y);
+  const prevStart=String(rolled.startDate||"").trim();
+  if(prevStart && prevStart<`${y}-01-01` && String(person.startDate||"").trim()!==prevStart){
+    person.startDate=prevStart;
+    changed=true;
+  }
+  const prevEnd=String(rolled.endDate||"").trim();
+  if(prevEnd && String(person.endDate||"").trim()!==prevEnd){
+    person.endDate=prevEnd;
+    changed=true;
+  }
+  if(reset && Number(rolled.hoursWeek)>0 && Number(person.hoursWeek)!==Number(rolled.hoursWeek)){
+    person.hoursWeek=Number(rolled.hoursWeek);
+    changed=true;
+  }
+  if(reset && rolled.store && String(person.store||"")!==String(rolled.store)){
+    person.store=String(rolled.store);
+    changed=true;
+  }
+  if(Number(person.ferieRes)!==Number(rolled.ferieRes) || Number(person.parRes)!==Number(rolled.parRes)){
+    person.ferieRes=Number(rolled.ferieRes)||0;
+    person.parRes=Number(rolled.parRes)||0;
+    changed=true;
+  }
+  if(rolled.name && String(person.name||"")!==String(rolled.name) && personNameKey(person)===personNameKey(rolled)){
+    person.name=rolled.name;
+    changed=true;
+  }
+  return changed;
+}
+function mergePersonBags(fromId, toId){
+  if(!fromId || !toId || fromId===toId) return;
+  for(const bagName of ["turni","maturato","goduto","liberiFittizi","esigenzeMese"]){
+    if(!state[bagName] || typeof state[bagName]!=="object") state[bagName]={};
+    const src=state[bagName][fromId];
+    if(!src || typeof src!=="object") continue;
+    if(!state[bagName][toId] || typeof state[bagName][toId]!=="object") state[bagName][toId]={};
+    for(const key of Object.keys(src)){
+      if(state[bagName][toId][key]==null) state[bagName][toId][key]=src[key];
+    }
+    delete state[bagName][fromId];
+  }
+}
+function carriedNameAlreadyPresent(person, rolledPeople){
+  const key=personNameKey(person);
+  if(!key) return false;
+  return (rolledPeople||[]).filter(r=>personNameKey(r)===key).length===1;
+}
+
 /**
- * Allinea i residui d'ingresso dell'anno aperto ai saldi di fine anno precedente.
- * - Senza turni: ricostruisce l'anno (come un rollover fresco), tenendo eventuali assunti solo nel nuovo anno.
- * - Con turni: aggiorna solo ferieRes/parRes delle risorse già presenti + aggiunge chi manca dal precedente.
+ * Allinea l'anno aperto all'anno precedente.
+ * Residui = saldi di fine anno precedente. Chi era già in forza conserva data inizio, ore e contratto.
+ * Una risorsa riaggiunta nel nuovo anno con lo stesso nome non resta un secondo ingresso.
  */
 async function syncOpeningBalancesFromPrev(targetYear){
   const y=Number(targetYear);
@@ -3877,7 +4051,7 @@ async function syncOpeningBalancesFromPrev(targetYear){
   let changed=false;
 
   if(emptyTurni){
-    const onlyNew=(state.people||[]).filter(p=>p && p.id && !rolledById.has(p.id));
+    const onlyNew=(state.people||[]).filter(p=>p && p.id && !rolledById.has(p.id) && !carriedNameAlreadyPresent(p, rolled.people));
     const nextPeople=[
       ...rolled.people.map(p=>normalizePerson(p, y)),
       ...onlyNew.map(p=>normalizePerson(p, y))
@@ -3889,6 +4063,9 @@ async function syncOpeningBalancesFromPrev(targetYear){
       nextPeople.every((p,i)=>{
         const cur=(state.people||[])[i];
         return cur && cur.id===p.id &&
+          String(cur.startDate||"")===String(p.startDate||"") &&
+          String(cur.endDate||"")===String(p.endDate||"") &&
+          Number(cur.hoursWeek)===Number(p.hoursWeek) &&
           Number(cur.ferieRes)===Number(p.ferieRes) &&
           Number(cur.parRes)===Number(p.parRes);
       });
@@ -3907,18 +4084,52 @@ async function syncOpeningBalancesFromPrev(targetYear){
       changed=true;
     }
   }else{
-    const byId=new Map((state.people||[]).map(p=>[p.id, p]));
+    const claimed=new Set();
+    const matchOf=new Map();
     for(const p of state.people||[]){
       const r=rolledById.get(p.id);
-      if(!r) continue;
-      if(Number(p.ferieRes)!==Number(r.ferieRes) || Number(p.parRes)!==Number(r.parRes)){
-        p.ferieRes=Number(r.ferieRes)||0;
-        p.parRes=Number(r.parRes)||0;
-        changed=true;
+      if(r && !claimed.has(r.id)){
+        claimed.add(r.id);
+        matchOf.set(p, r);
       }
     }
+    for(const p of state.people||[]){
+      if(matchOf.has(p)) continue;
+      const r=findCarriedPerson(p, rolled.people, claimed);
+      if(!r) continue;
+      claimed.add(r.id);
+      matchOf.set(p, r);
+    }
+    const nextPeople=[];
+    for(const p of state.people||[]){
+      const r=matchOf.get(p);
+      if(!r){
+        const key=personNameKey(p);
+        const hits=key ? rolled.people.filter(x=>personNameKey(x)===key) : [];
+        if(hits.length===1 && claimed.has(hits[0].id)){
+          const canon=nextPeople.find(x=>x.id===hits[0].id) || (state.people||[]).find(x=>matchOf.get(x) && matchOf.get(x).id===hits[0].id);
+          if(canon){
+            mergePersonBags(p.id, canon.id);
+            changed=true;
+            continue;
+          }
+        }
+        nextPeople.push(p);
+        continue;
+      }
+      if(carryEmploymentFromPrev(p, r, y)) changed=true;
+      if(p.id!==r.id && !(state.people||[]).some(other=>other!==p && other.id===r.id)){
+        mergePersonBags(p.id, r.id);
+        p.id=r.id;
+        changed=true;
+      }
+      nextPeople.push(p);
+    }
+    if(nextPeople.length!==(state.people||[]).length) changed=true;
+    state.people=nextPeople;
+    const byId=new Map(state.people.map(p=>[p.id, p]));
     for(const r of rolled.people){
-      if(byId.has(r.id)) continue;
+      if(byId.has(r.id) || claimed.has(r.id)) continue;
       state.people.push(normalizePerson(r, y));
       if(!state.turni) state.turni={};
       if(!state.turni[r.id]) state.turni[r.id]={};
@@ -4213,13 +4424,15 @@ async function initCloudFromParent(){
       // Re-run after shop id/label are set (migrazioni busta Modena in cloud)
       state=ensureSeedBalances(state);
       const seedDirty=!!state._seedBalancesDirty;
+      const startDirty=!!state._startDatesRepaired;
       if(state._seedBalancesDirty) delete state._seedBalancesDirty;
+      if(state._startDatesRepaired) delete state._startDatesRepaired;
       setActiveYear(getYear());
       setActiveArchive(getArchiveId());
       cloudArchiveReady=true;
       stashNonSeedLocalArchive(getYear());
       localStorage.setItem(storageKey(getYear()), JSON.stringify(state));
-      if(seedDirty){
+      if(seedDirty || startDirty){
         try{ await saveState(false); }catch(_){}
       }
       // Se l'anno successivo esiste già ma i residui sono vecchi/sbagliati,
